@@ -1,7 +1,7 @@
 #!/bin/bash
 # Acceptance run for a circuit that signs an EIP-712 action OR a signal hash.
 #
-# `giwa_attestation`, `dojang_playground`, `coinbase_attestation_v2` and `coinbase_country_attestation_v2` (every package of each) work this way. The run takes the circuit directory rather
+# `giwa_attestation`, `dojang_playground` (v1 and every v2 package), `coinbase_attestation_v2` and `coinbase_country_attestation_v2` (every package of each) work this way. The run takes the circuit directory rather
 # than assuming GIWA, so the next circuit with the same branch reuses it instead
 # of growing a second copy -- two copies of an acceptance run is how two
 # circuits come to be checked to different standards.
@@ -117,6 +117,25 @@ case "$CIRCUIT_REL" in
         OPRF_ID=coinbase_attestation
         OPRF_SWAP_REFUSAL="clientData does not bind this scope"
         ;;
+    giwa-attestation-v2-synthetic-anchors|giwa-attestation-v2-android-synthetic-anchors|giwa-attestation-v2-android-factory-synthetic-anchors)
+        # giwa_attestation v2: the status statement (revoked byte + expiry,
+        # giwa-v2-libs) with the signer's trust anchors replaced by keys the
+        # generator holds (make-synthetic-anchors.sh). Real GIWA Sepolia
+        # attestAccount transaction (giwa-attestation/Prover.toml); the wallet
+        # key is PRIVATE_KEY in circuits/.env.development.
+        REGEN="$SCRIPT_DIR/giwa-v2/make-fixtures.sh ${CIRCUIT_REL%-synthetic-anchors}"
+        REGEN_NEEDS="$CIRCUITS_ROOT/.env.development"
+        OPRF_ID=giwa_attestation
+        OPRF_SWAP_REFUSAL="statement does not bind this scope"
+        ;;
+    dojang-playground-v2-synthetic-anchors|dojang-playground-v2-android-synthetic-anchors|dojang-playground-v2-android-factory-synthetic-anchors)
+        # dojang_playground v2, likewise. Real GIWA Sepolia payAndIssueEAS()
+        # transactions and v1's signed-never-sent ones (dojang-playground/).
+        REGEN="$SCRIPT_DIR/giwa-v2/make-fixtures.sh ${CIRCUIT_REL%-synthetic-anchors}"
+        REGEN_NEEDS="$CIRCUITS_ROOT/.env.development"
+        OPRF_ID=dojang_playground
+        OPRF_SWAP_REFUSAL="statement does not bind this scope"
+        ;;
     *)
         echo "No fixture recipe for $CIRCUIT_REL. Add one here rather than running it by hand."
         exit 1
@@ -133,7 +152,8 @@ if [ ! -f Prover.toml ] || [ ! -f Prover.no-action.toml ] \
    || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
    || { case "$CIRCUIT_REL" in coinbase-country-attestation-v2*) [ ! -f "$VECTORS/client_other_country.toml" ] ;; *) false ;; esac; } \
    || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
-   || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-factory-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; }; then
+   || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-factory-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
+   || { case "$CIRCUIT_REL" in giwa-attestation-v2*|dojang-playground-v2*) [ ! -f "$VECTORS/expired_at_attested_at.toml" ] ;; *) false ;; esac; }; then
   if [ -f "$REGEN_NEEDS" ]; then
     echo "  fixtures missing -- regenerating"
     $REGEN > "$VECTORS/regenerate.log" 2>&1 || {
@@ -187,6 +207,75 @@ android_country_cases() {
     refuse "client_other_country" "test-vectors/client_other_country" "clientData names another country"
     refuse "kyc_statement_replay" "test-vectors/kyc_statement_replay" "clientData is for another circuit"
     refuse "not_in_inclusion_list" "test-vectors/not_in_inclusion_list" "Country not in inclusion list"
+}
+
+# giwa_attestation / dojang_playground v2: the 233-byte status statement
+# (giwa-v2-libs/src/statement.nr). `full` in the iPhone/server package, whose
+# generator writes every case; `signer` in the Android ones: the cases a
+# different signer could plausibly break (one shared library).
+giwa_v2_statement_cases() {
+    echo ""
+    echo "Accepted (the record's expiry):"
+    accept "expiry_none"                   "test-vectors/expiry_none"
+    if [ "$1" = full ]; then
+      accept "expiry_one_second_after"     "test-vectors/expiry_one_second_after"
+      accept "server_expiry_in_a_year"     "test-vectors/server_expiry_in_a_year"
+    fi
+    echo ""
+    echo "Refused (the status statement):"
+    refuse "client_revoked"            "test-vectors/client_revoked"            "statement says the attestation is revoked"
+    refuse "expired_at_attested_at"    "test-vectors/expired_at_attested_at"    "statement says the attestation had expired"
+    refuse "expired_one_second_before" "test-vectors/expired_one_second_before" "statement says the attestation had expired"
+    refuse "client_wallet_mismatch"    "test-vectors/client_wallet_mismatch"    "statement wallet is not the proven wallet"
+    refuse "client_other_request"      "test-vectors/client_other_request"      "statement does not bind this request"
+    refuse "client_other_scope"        "test-vectors/client_other_scope"        "statement does not bind this scope"
+    refuse "timestamp_changed"         "test-vectors/timestamp_changed"         "statement timestamp is not the public timestamp"
+    refuse "client_sibling_attester"   "test-vectors/client_sibling_attester"   "statement names another attester"
+    refuse "client_sibling_schema"     "test-vectors/client_sibling_schema"     "statement names another EAS schema"
+    refuse "client_coinbase_tag"       "test-vectors/client_coinbase_tag"       "statement is for another circuit"
+    refuse "oidc_statement_replay"     "test-vectors/oidc_statement_replay"     "statement is not a ZKProofport status statement"
+    if [ "$1" = full ]; then
+      refuse "client_revoked_ff"            "test-vectors/client_revoked_ff"            "statement says the attestation is revoked"
+      refuse "server_client_revoked"        "test-vectors/server_client_revoked"        "statement says the attestation is revoked"
+      refuse "expired_thirty_days_before"   "test-vectors/expired_thirty_days_before"   "statement says the attestation had expired"
+      refuse "server_expired"               "test-vectors/server_expired"               "statement says the attestation had expired"
+      refuse "client_coinbase_attester"     "test-vectors/client_coinbase_attester"     "statement names another attester"
+      refuse "client_other_schema"          "test-vectors/client_other_schema"          "statement names another EAS schema"
+      refuse "client_sibling_tag"           "test-vectors/client_sibling_tag"           "statement is for another circuit"
+      refuse "sibling_statement_replay"     "test-vectors/sibling_statement_replay"     "statement is for another circuit"
+      refuse "coinbase_statement_replay"    "test-vectors/coinbase_statement_replay"    "statement is for another circuit"
+      refuse "stale_timestamp_resigned"     "test-vectors/stale_timestamp_resigned"     "statement timestamp is not the public timestamp"
+      refuse "oidc_statement_magic_swapped" "test-vectors/oidc_statement_magic_swapped" "statement is for another circuit"
+    fi
+}
+
+# The issuing transaction of giwa_attestation v2 (giwa-v2-libs/src/giwa_kyc.nr)
+# or dojang_playground v2 (dojang.nr). Dojang's come from v1's fixtures with
+# the v2 request and statement unchanged.
+giwa_v2_tx_cases() {
+    case "$CIRCUIT_REL" in
+      giwa-attestation-v2*)
+        node "$TAMPER" Prover.toml "$VECTORS/wrong_signer_root.toml" fill signer_list_merkle_root > /dev/null \
+          && refuse "wrong_signer_root" "test-vectors/wrong_signer_root" "Signer not in valid list"
+        ;;
+      dojang-playground-v2*)
+        echo ""
+        echo "Issuance transaction:"
+        accept "tx_eip1559"        "test-vectors/tx_eip1559"
+        refuse "tx_other_signer"   "test-vectors/tx_other_signer"   "Issuance transaction was not signed by this wallet"
+        refuse "tx_wrong_contract" "test-vectors/tx_wrong_contract" "Transaction is not to the Playground faucet"
+        if [ "$1" = full ]; then
+          accept "tx_short_scalar"      "test-vectors/tx_short_scalar"
+          refuse "tx_wrong_selector"    "test-vectors/tx_wrong_selector"    "Transaction does not call payAndIssueEAS()"
+          refuse "tx_extra_calldata"    "test-vectors/tx_extra_calldata"    "Calldata is not a bare payAndIssueEAS() call"
+          refuse "tx_wrong_chain"       "test-vectors/tx_wrong_chain"       "Transaction is for another chain"
+          refuse "tx_no_chain"          "test-vectors/tx_no_chain"          "Legacy transaction is not EIP-155 for this chain"
+          refuse "tx_type_1"            "test-vectors/tx_type_1"            "Unsupported transaction type"
+          refuse "tx_length_overstated" "test-vectors/tx_length_overstated" "tx_length does not match the RLP list"
+        fi
+        ;;
+      *) echo "  FAILED   no issuance transaction cases for $CIRCUIT_REL"; FAILED=$((FAILED + 1)) ;;
+    esac
 }
 
 # A fixture the circuit must accept.
@@ -377,6 +466,83 @@ case "$CIRCUIT_REL" in
     refuse "verdict_signed_by_other_key" "test-vectors/verdict_signed_by_other_key" "Integrity verdict is not signed by Google Play"
     EXTRA_PROOFS="no_action"
     [ "$CIRCUIT_REL" = coinbase-country-attestation-v2-android-factory-synthetic-anchors ] && android_country_cases
+    ;;
+  giwa-attestation-v2-synthetic-anchors|dojang-playground-v2-synthetic-anchors)
+    giwa_v2_tx_cases full
+    echo ""
+    echo "Accepted (server kind; Prover.toml and Prover.no-action.toml are the app kind):"
+    accept "server_action"               "test-vectors/server_action"
+    accept "server_no_action"            "test-vectors/server_no_action"
+    accept "server_ignores_chain_fields" "test-vectors/server_ignores_chain_fields"
+    echo ""
+    echo "Refused (who signed the statement):"
+    refuse "server_other_key"                "test-vectors/server_other_key"                "Statement signature is invalid"
+    refuse "server_high_s"                   "test-vectors/server_high_s"                   "Statement signature is invalid"
+    refuse "kind_flipped_app_to_server"      "test-vectors/kind_flipped_app_to_server"      "Statement signature is invalid"
+    refuse "kind_flipped_server_to_app"      "test-vectors/kind_flipped_server_to_app"      "No App Attest certificate chain"
+    refuse "kind_zero"                       "test-vectors/kind_zero"                       "Unknown statement signer kind"
+    refuse "kind_unknown"                    "test-vectors/kind_unknown"                    "Unknown statement signer kind"
+    refuse "app_chain_with_server_signature" "test-vectors/app_chain_with_server_signature" "Statement signature is invalid"
+    refuse "cert_bad_signature"              "test-vectors/cert_bad_signature"              "Credential certificate is not signed by the App Attest intermediate"
+    refuse "cert_other_ca"                   "test-vectors/cert_other_ca"                   "Credential certificate is not signed by the App Attest intermediate"
+    refuse "cert_other_app"                  "test-vectors/cert_other_app"                  "Credential certificate is for another app"
+    refuse "cert_high_s"                     "test-vectors/cert_high_s"                     "Signature s value is not in canonical form"
+    refuse "attestation_not_certified"       "test-vectors/attestation_not_certified"       "Attestation authenticator data is not the one Apple certified"
+    refuse "env_development"                 "test-vectors/env_development"                 "App Attest environment does not match"
+    refuse "assertion_other_key"             "test-vectors/assertion_other_key"             "Statement signature is invalid"
+    refuse "assertion_wrong_rpid"            "test-vectors/assertion_wrong_rpid"            "Assertion is not for this app"
+    refuse "assertion_counter_zero"          "test-vectors/assertion_counter_zero"          "Assertion counter is zero"
+    refuse "assertion_high_s"                "test-vectors/assertion_high_s"                "Statement signature is invalid"
+    giwa_v2_statement_cases full
+    EXTRA_PROOFS="server_action no_action"
+    ;;
+  giwa-attestation-v2-android-synthetic-anchors|dojang-playground-v2-android-synthetic-anchors)
+    giwa_v2_tx_cases signer
+    echo ""
+    echo "Accepted (StrongBox; Prover.toml and Prover.no-action.toml are TEE):"
+    accept "strongbox" "test-vectors/strongbox"
+    echo ""
+    echo "Refused (who signed the statement):"
+    refuse "stmt_signed_by_other_key"    "test-vectors/stmt_signed_by_other_key"    "Statement signature is invalid"
+    refuse "stmt_high_s"                 "test-vectors/stmt_high_s"                 "Statement signature is invalid"
+    refuse "other_package"               "test-vectors/other_package"               "Key belongs to another app"
+    refuse "debug_signing_certificate"   "test-vectors/debug_signing_certificate"   "App is signed with another certificate"
+    refuse "bootloader_unlocked"         "test-vectors/bootloader_unlocked"         "Device bootloader is unlocked"
+    refuse "boot_unverified"             "test-vectors/boot_unverified"             "Device boot state is not Verified"
+    refuse "software_key"                "test-vectors/software_key"                "Key is not in secure hardware"
+    refuse "imported_key"                "test-vectors/imported_key"                "Key was not generated in secure hardware"
+    refuse "att_expired_at_attested_at"  "test-vectors/att_expired_at_attested_at"  "Certificate has expired at now"
+    refuse "other_root"                  "test-vectors/other_root"                  "Droid CA2 is not signed by the pinned Google root"
+    refuse "leaf_signed_by_other_key"    "test-vectors/leaf_signed_by_other_key"    "Leaf certificate is not signed by the attestation key"
+    refuse "ca2_sig_high_s"              "test-vectors/ca2_sig_high_s"              "Signature s value is not in canonical form"
+    giwa_v2_statement_cases signer
+    EXTRA_PROOFS="no_action"
+    ;;
+  giwa-attestation-v2-android-factory-synthetic-anchors|dojang-playground-v2-android-factory-synthetic-anchors)
+    giwa_v2_tx_cases signer
+    echo ""
+    echo "Accepted (StrongBox key; Prover.toml and Prover.no-action.toml are TEE):"
+    accept "strongbox" "test-vectors/strongbox"
+    echo ""
+    echo "Refused (who signed the statement):"
+    refuse "stmt_signed_by_other_key"    "test-vectors/stmt_signed_by_other_key"    "Statement signature is invalid"
+    refuse "stmt_high_s"                 "test-vectors/stmt_high_s"                 "Statement signature is invalid"
+    refuse "other_package"               "test-vectors/other_package"               "Key belongs to another app"
+    refuse "debug_signing_certificate"   "test-vectors/debug_signing_certificate"   "App is signed with another certificate"
+    refuse "bootloader_unlocked"         "test-vectors/bootloader_unlocked"         "Device bootloader is unlocked"
+    refuse "boot_unverified"             "test-vectors/boot_unverified"             "Device boot state is not Verified"
+    refuse "software_key"                "test-vectors/software_key"                "Key is not in secure hardware"
+    refuse "imported_key"                "test-vectors/imported_key"                "Key was not generated in secure hardware"
+    refuse "leaf_signed_by_other_key"    "test-vectors/leaf_signed_by_other_key"    "Leaf certificate is not signed by the batch key"
+    refuse "batch_signed_by_other_key"   "test-vectors/batch_signed_by_other_key"   "Batch certificate is not signed by the intermediate"
+    refuse "other_rsa_root_inputs"       "test-vectors/other_rsa_root_inputs"       "RSA root is not Google's"
+    refuse "other_play_key_input"        "test-vectors/other_play_key_input"        "Play Integrity key is not our app's"
+    refuse "verdict_basic_only"          "test-vectors/verdict_basic_only"          "Device does not meet Play device integrity"
+    refuse "verdict_unrecognized"        "test-vectors/verdict_unrecognized"        "App is not recognized by Google Play"
+    refuse "verdict_for_other_statement" "test-vectors/verdict_for_other_statement" "Integrity verdict nonce is not this statement's"
+    refuse "verdict_signed_by_other_key" "test-vectors/verdict_signed_by_other_key" "Integrity verdict is not signed by Google Play"
+    giwa_v2_statement_cases signer
+    EXTRA_PROOFS="no_action"
     ;;
 esac
 

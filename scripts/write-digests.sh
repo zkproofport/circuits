@@ -31,6 +31,11 @@
 #                    a manifest is missing or stale. For CI.
 
 set -euo pipefail
+# A NODE_OPTIONS that preloads a file which no longer exists (a terminal
+# wrapper's temporary preload) makes every `node` here crash before running,
+# and the SDK read below then reports "cannot read the shipped circuit list";
+# these scripts need none. Same as the fixture scripts (2026-10-28).
+unset NODE_OPTIONS
 
 cd "$(dirname "$0")/.."
 

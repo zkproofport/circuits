@@ -5,7 +5,7 @@
  *
  *   node generate-prover-toml.js --coinbase <coinbase-attestation Prover.toml> \
  *        --synthetic-dir <synthetic-anchors copy> --real-dir <coinbase-attestation-v2>
- *        [--circuit coinbase_attestation|coinbase_country_attestation]
+ *        [--circuit coinbase_attestation|coinbase_country_attestation|giwa_attestation|dojang_playground]
  *
  * --circuit picks the statement the fixtures carry (default
  * coinbase_attestation). coinbase_country_attestation (package
@@ -15,6 +15,17 @@
  * country-list public inputs, and the country cases on top of every KYC case;
  * its kyc_tx case needs --kyc-coinbase <coinbase-attestation Prover.toml> for
  * the same wallet.
+ *
+ * giwa_attestation / dojang_playground (packages giwa-attestation-v2,
+ * dojang-playground-v2; profiles in ../giwa-v2/profiles.js): --coinbase is
+ * the v1 package's Prover.toml (a real GIWA Sepolia issuance), the statement
+ * is 233 bytes (expirationTime appended), and the expiry / issuer / sibling
+ * circuit cases are written on top of every shared case.
+ * dojang_playground also takes --dojang-no-action <dojang-playground
+ * Prover.no-action.toml> (its EIP-1559 issuance, accepted) and
+ * --dojang-vectors <dojang-playground/test-vectors> (v1's signed-never-sent
+ * transactions, each refused for its own reason). ../giwa-v2/make-fixtures.sh
+ * passes all of them.
  *
  * Needs ATTESTED_WALLET_KEY in the environment: the key of the wallet the
  * Coinbase fixture is for (make-fixtures.sh reads it from proofport-ai/.env.test
@@ -74,11 +85,16 @@ const MAGIC = Buffer.from('ZKProofport/AA/1');
 const KYC_SCHEMA = ethers.getBytes('0xf8b05c79f090979bf4a80270aba232dff11a10d9ca55c4f88de95317970f0de9');
 const COUNTRY_SCHEMA = ethers.getBytes('0x1801901fabd0e6189356b4fb52bb0ab855276d84f7ec140839fbd1f6801ca065');
 const tagOf = id => ethers.getBytes(ethers.keccak256(ethers.toUtf8Bytes(id)));
+const COINBASE_ATTESTER = ethers.getBytes('0x357458739F90461b99789350868CD7CF330Dd7EE');
+const GIWA_V2 = require('../giwa-v2/profiles');
 // What differs between the circuit ids sharing this generator. An unknown id
-// is an error, never the KYC row.
+// is an error, never the KYC row. `tx` names how the issuing transaction is
+// proven (merkle: attester key in a signer list; self: the wallet's own
+// payAndIssueEAS()); `expiry` appends expirationTime to the statement.
 const PROFILES = {
-  coinbase_attestation: { schema: KYC_SCHEMA, clientDataLen: 225, country: false, label: 'Coinbase KYC v2' },
-  coinbase_country_attestation: { schema: COUNTRY_SCHEMA, clientDataLen: 227, country: true, label: 'Coinbase Country v2' },
+  coinbase_attestation: { schema: KYC_SCHEMA, attester: COINBASE_ATTESTER, clientDataLen: 225, country: false, expiry: false, tx: 'merkle', label: 'Coinbase KYC v2' },
+  coinbase_country_attestation: { schema: COUNTRY_SCHEMA, attester: COINBASE_ATTESTER, clientDataLen: 227, country: true, expiry: false, tx: 'merkle', label: 'Coinbase Country v2' },
+  ...GIWA_V2.PROFILES,
 };
 const flagOr = (name, fallback) => {
   const args = process.argv.slice(2);
@@ -91,10 +107,12 @@ if (!Object.prototype.hasOwnProperty.call(PROFILES, CIRCUIT_ID)) {
 }
 const PROFILE = PROFILES[CIRCUIT_ID];
 const CIRCUIT_TAG = tagOf(CIRCUIT_ID);
-const COINBASE_ATTESTER = ethers.getBytes('0x357458739F90461b99789350868CD7CF330Dd7EE');
 const SCOPE_STRING = 'proofport';
 
 // ---- the Coinbase half ------------------------------------------------------
+// Byte arrays written as 0x.. literals (the GIWA / Dojang v1 generators) as
+// JSON numbers; the Coinbase fixtures are decimal already.
+const hexToDecimal = body => body.replace(/0x[0-9a-fA-F]+/g, h => String(parseInt(h, 16)));
 function parseToml(text) {
   const out = {};
   const re = /^(\w+)\s*=\s*/gm;
@@ -109,7 +127,7 @@ function parseToml(text) {
         if (text[j] === ']' && --depth === 0) break;
       }
       const body = text.slice(i, j + 1);
-      out[m[1]] = JSON.parse(body.replace(/,\s*\]/g, ']'));
+      out[m[1]] = JSON.parse(hexToDecimal(body.replace(/,\s*\]/g, ']')));
       re.lastIndex = j + 1;
     } else {
       out[m[1]] = text.slice(i).split('\n')[0].trim();
@@ -221,9 +239,10 @@ function main() {
     t.writeBigUInt64BE(BigInt(o.timestamp ?? attestedAt));
     const cd = Buffer.concat([
       MAGIC, Buffer.from(o.tag ?? CIRCUIT_TAG), Buffer.from(o.wallet ?? userAddress), t,
-      Buffer.from(o.schema ?? PROFILE.schema), Buffer.from(COINBASE_ATTESTER), easUid,
+      Buffer.from(o.schema ?? PROFILE.schema), Buffer.from(o.attester ?? PROFILE.attester), easUid,
       Buffer.from([o.revoked ?? 0]), Buffer.from(o.digest ?? req.digest), Buffer.from(o.scope ?? scope),
       ...(PROFILE.country ? [Buffer.from(o.country ?? country)] : []),
+      ...(PROFILE.expiry ? [GIWA_V2.u64be(o.expiration ?? PROFILE.defaultExpiration(o.timestamp ?? attestedAt))] : []),
     ]);
     if (cd.length !== PROFILE.clientDataLen) throw new Error(`clientData is ${cd.length} bytes`);
     return cd;
@@ -242,6 +261,31 @@ function main() {
     tbs: Buffer.alloc(0), certSig: Buffer.alloc(96),
     attAuth: Buffer.alloc(0), attCdh: Buffer.alloc(32), assertAuth: Buffer.alloc(0),
   };
+
+  // The issuing transaction's inputs, by how the circuit proves it.
+  const TX_TOML = {
+    merkle: {
+      pub: tx => `signer_list_merkle_root = ${arr(tx.signer_list_merkle_root)}\n`,
+      priv: tx => `raw_transaction = ${arr(tx.raw_transaction)}
+tx_length = ${tx.tx_length}
+coinbase_attester_pubkey_x = ${arr(tx.coinbase_attester_pubkey_x)}
+coinbase_attester_pubkey_y = ${arr(tx.coinbase_attester_pubkey_y)}
+coinbase_signer_merkle_proof = [
+${tx.coinbase_signer_merkle_proof.map(row => arr(row)).join(',\n')}
+]
+coinbase_signer_leaf_index = ${tx.coinbase_signer_leaf_index}
+merkle_proof_depth = ${tx.merkle_proof_depth}`,
+    },
+    self: {
+      pub: () => '',
+      priv: tx => `raw_transaction = ${arr(tx.raw_transaction)}
+tx_length = ${tx.tx_length}`,
+    },
+  };
+  if (!Object.prototype.hasOwnProperty.call(TX_TOML, PROFILE.tx)) {
+    throw new Error(`Unknown transaction kind ${PROFILE.tx} for ${CIRCUIT_ID}. Known: ${Object.keys(TX_TOML).join(', ')}.`);
+  }
+  const txToml = TX_TOML[PROFILE.tx];
 
   /** One Prover TOML. kind 'app' builds the chain unless overridden; 'server'
    *  passes zeros for every App Attest input, exactly as README.md says. */
@@ -273,7 +317,7 @@ is_included = ${list.included}
     }
     const kindByte = o.kindByte ?? { app: KIND_APP, server: KIND_SERVER }[kindName];
     return `# Generated by scripts/coinbase-attestation-v2/generate-prover-toml.js
-# Coinbase part: real (from ${path.basename(path.dirname(COINBASE_TOML))}/Prover.toml).
+# Issuance part: ${o.txLabel ?? `real (from ${path.basename(path.dirname(COINBASE_TOML))}/Prover.toml)`}.
 # Circuit: ${CIRCUIT_ID} (${PROFILE.label}).
 # Statement: ${kindName} kind${kindName === 'app' ? ', SYNTHETIC App Attest chain' : ', INSECURE test server key'}.
 # Case: ${o.label ?? 'accepted'}
@@ -281,23 +325,14 @@ is_included = ${list.included}
 signal_hash = ${arr(req.signal)}
 domain_separator = ${arr(req.domainSeparator)}
 action_hash = ${arr(req.actionHash)}
-signer_list_merkle_root = ${arr(tx.signer_list_merkle_root)}
-${countryToml}${oprf.publicToml(o.oprf ?? oprfValues, o.oprfPublic ?? {})}
+${txToml.pub(tx)}${countryToml}${oprf.publicToml(o.oprf ?? oprfValues, o.oprfPublic ?? {})}
 attested_at = ${o.attestedAt ?? attestedAt}
 
 user_address = ${arr(userAddress)}
 user_signature = ${arr(req.userSignature)}
 user_pubkey_x = ${arr(pub.slice(1, 33))}
 user_pubkey_y = ${arr(pub.slice(33, 65))}
-raw_transaction = ${arr(tx.raw_transaction)}
-tx_length = ${tx.tx_length}
-coinbase_attester_pubkey_x = ${arr(tx.coinbase_attester_pubkey_x)}
-coinbase_attester_pubkey_y = ${arr(tx.coinbase_attester_pubkey_y)}
-coinbase_signer_merkle_proof = [
-${tx.coinbase_signer_merkle_proof.map(row => arr(row)).join(',\n')}
-]
-coinbase_signer_leaf_index = ${tx.coinbase_signer_leaf_index}
-merkle_proof_depth = ${tx.merkle_proof_depth}
+${txToml.priv(tx)}
 
 client_data = ${arr(cd)}
 signer_kind = ${kindByte}
@@ -394,6 +429,75 @@ ${oprf.privateToml(o.oprf ?? oprfValues)}
     };
   }
 
+  // giwa_attestation / dojang_playground only (../giwa-v2/profiles.js): the
+  // record's expiry and revoked byte, another issuer, the sibling GIWA
+  // circuit's and Coinbase's statements signed by the same key, and (Dojang)
+  // v1's issuance transactions. Each changes ONE thing.
+  function statusCases() {
+    const { DAY } = GIWA_V2;
+    const sib = PROFILES[PROFILE.sibling];
+    const sibTag = tagOf(PROFILE.sibling);
+    const kycTag = tagOf('coinbase_attestation');
+    // A Coinbase KYC v2 statement for this wallet and request, as the server
+    // key signs it (225 bytes); a replayer must append 8 bytes to reach 233.
+    const kyc225 = clientData(A, { tag: kycTag, schema: KYC_SCHEMA, attester: COINBASE_ATTESTER }).subarray(0, 225);
+    const out = {
+      // accepted
+      expiry_none: { clientData: clientData(A, { expiration: 0 }) },
+      expiry_one_second_after: { clientData: clientData(A, { expiration: attestedAt + 1 }) },
+      server_expiry_in_a_year: { kind: 'server', clientData: clientData(A, { expiration: attestedAt + 365 * DAY }) },
+      // the record's status
+      expired_at_attested_at: { clientData: clientData(A, { expiration: attestedAt }) },
+      expired_one_second_before: { clientData: clientData(A, { expiration: attestedAt - 1 }) },
+      expired_thirty_days_before: { clientData: clientData(A, { expiration: attestedAt - 30 * DAY }) },
+      server_expired: { kind: 'server', clientData: clientData(A, { expiration: attestedAt - 1 }) },
+      client_revoked_ff: { clientData: clientData(A, { revoked: 0xff }) },
+      // another issuer, another circuit
+      client_sibling_attester: { clientData: clientData(A, { attester: sib.attester }) },
+      client_coinbase_attester: { clientData: clientData(A, { attester: COINBASE_ATTESTER }) },
+      client_sibling_schema: { clientData: clientData(A, { schema: sib.schema }) },
+      client_sibling_tag: { clientData: clientData(A, { tag: sibTag }) },
+      client_coinbase_tag: { clientData: clientData(A, { tag: kycTag }) },
+      sibling_statement_replay: {
+        kind: 'server',
+        clientData: clientData(A, { tag: sibTag, schema: sib.schema, attester: sib.attester, expiration: sib.defaultExpiration(attestedAt) }),
+      },
+      coinbase_statement_replay: { kind: 'server', clientData: Buffer.concat([kyc225, Buffer.alloc(8)]), statementSig: serverSign(kyc225, server) },
+    };
+    if (PROFILE.tx === 'self') Object.assign(out, dojangTxCases());
+    return out;
+  }
+
+  // dojang_playground: v1's issuance transactions with this wallet's v2
+  // request and statement unchanged, so only the transaction checks
+  // (../../giwa-v2-libs/src/dojang.nr) can refuse.
+  function dojangTxCases() {
+    const noAction = flagOr('--dojang-no-action', null);
+    const vectors = flagOr('--dojang-vectors', null);
+    if (!noAction || !vectors) throw new Error('--dojang-no-action <toml> and --dojang-vectors <dir> are required for dojang_playground');
+    const txOf = file => {
+      const text = fs.readFileSync(path.resolve(file), 'utf8');
+      const t = parseToml(text);
+      if (Buffer.compare(Buffer.from(t.user_address), userAddress) !== 0) throw new Error(`${file} is for another wallet`);
+      const issuance = (text.match(/^# Issuance: (.*)$/m) || [])[1];
+      if (!issuance) throw new Error(`${file} does not say which issuance it holds`);
+      return { tx: { raw_transaction: t.raw_transaction, tx_length: t.tx_length }, txLabel: `v1 ${path.basename(file)}: ${issuance}` };
+    };
+    const v = name => txOf(path.join(vectors, `${name}.toml`));
+    return {
+      tx_eip1559: txOf(noAction),
+      tx_short_scalar: v('short_scalar'),
+      tx_other_signer: v('tx_other_signer'),
+      tx_wrong_contract: v('tx_wrong_contract'),
+      tx_wrong_selector: v('tx_wrong_selector'),
+      tx_extra_calldata: v('tx_extra_calldata'),
+      tx_wrong_chain: v('tx_wrong_chain'),
+      tx_no_chain: v('tx_no_chain'),
+      tx_type_1: v('tx_type_1'),
+      tx_length_overstated: v('tx_length_overstated'),
+    };
+  }
+
   const cases = {
     // ---- server kind
     server_action: { kind: 'server' },
@@ -447,6 +551,7 @@ ${oprf.privateToml(o.oprf ?? oprfValues)}
     },
   };
   if (PROFILE.country) Object.assign(cases, countryCases());
+  if (PROFILE.expiry) Object.assign(cases, statusCases());
   for (const [name, o] of Object.entries(cases)) {
     syn(path.join('test-vectors', `${name}.toml`), toml(A, { ...o, label: name }));
   }

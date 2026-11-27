@@ -45,6 +45,16 @@ grep -q '^statement_signer = { path = "../statement-signer" }$' "$REAL/Nargo.tom
   || { echo "$NAME/Nargo.toml does not depend on ../statement-signer" >&2; exit 1; }
 
 # ---- the library copy ---------------------------------------------------------
+# Built beside the shared copy and swapped in only when it differs, so runs of
+# DIFFERENT packages may overlap: the copy's content is fixed by the sources
+# and anchors.js, and a run that finds it current leaves it alone. (Until
+# 2026-11-27 every run rm -rf'd it, and a concurrent acceptance run of another
+# package failed mid-way -- the "do not run two at once" note in
+# .claude/agents/circuits-dev.md.)
+FINAL_SYN_LIB="$SYN_LIB"
+SYN_LIB="$FINAL_SYN_LIB.tmp.$$"
+TMP_SYN_LIB="$SYN_LIB"
+trap 'rm -rf "$TMP_SYN_LIB"' EXIT
 rm -rf "$SYN_LIB"
 mkdir -p "$SYN_LIB"
 cp -R "$LIB/Nargo.toml" "$LIB/src" "$SYN_LIB/"
@@ -79,6 +89,13 @@ case "$DIFFS" in
   *) echo "synthetic-anchors library differs from statement-signer in: $DIFFS" >&2; exit 1 ;;
 esac
 diff -q "$LIB/Nargo.toml" "$SYN_LIB/Nargo.toml" > /dev/null
+if [ -d "$FINAL_SYN_LIB" ] && diff -rq "$SYN_LIB" "$FINAL_SYN_LIB" > /dev/null 2>&1; then
+  rm -rf "$SYN_LIB"
+else
+  rm -rf "$FINAL_SYN_LIB"
+  mv "$SYN_LIB" "$FINAL_SYN_LIB"
+fi
+SYN_LIB="$FINAL_SYN_LIB"
 
 # ---- the circuit copy ---------------------------------------------------------
 rm -rf "$SYN"

@@ -30,6 +30,8 @@ usage() {
     echo "  coinbase-country-attestation-v2  Deploy CoinbaseCountryAttestationV2 (Coinbase Country v2; mainnets refused while the test server key is pinned)"
     echo "  coinbase-country-attestation-v2-android  Deploy CoinbaseCountryAttestationV2Android (Coinbase Country v2, Android key attestation signer)"
     echo "  coinbase-country-attestation-v2-android-factory  Deploy CoinbaseCountryAttestationV2AndroidFactory (Coinbase Country v2, factory Android + Play Integrity)"
+    echo "  giwa-attestation-v2[-android[-factory]]   Deploy GiwaAttestationV2* (GIWA KYC with the device status statement; giwa-sepolia only)"
+    echo "  dojang-playground-v2[-android[-factory]]  Deploy DojangPlaygroundV2* (Dojang Playground with the device status statement; giwa-sepolia only)"
     echo ""
     echo "Networks: base-sepolia, sepolia, giwa-sepolia, base, mainnet, anvil"
     echo ""
@@ -438,6 +440,30 @@ case $COMMAND in
         SOL_FILE="$COMMAND/target/$DISPLAY_NAME.sol"
         SCRIPT_FILE="script/Deploy$DISPLAY_NAME.s.sol"
         ;;
+    giwa-attestation-v2|giwa-attestation-v2-android|giwa-attestation-v2-android-factory|dojang-playground-v2|dojang-playground-v2-android|dojang-playground-v2-android-factory)
+        # GIWA KYC and the Dojang Playground with the device status statement
+        # (revoked / expiry bound in the circuit; giwa-v2-libs). They read
+        # GIWA Sepolia's EAS and pin its testnet attesters, so they belong on
+        # giwa-sepolia (and anvil for checks) only.
+        case $NETWORK in
+            giwa-sepolia|anvil) ;;
+            *)
+                echo -e "${RED}Error: $COMMAND pins GIWA Sepolia attesters; deploy it to giwa-sepolia, not $NETWORK${NC}"
+                exit 1
+                ;;
+        esac
+        case $COMMAND in
+            giwa-attestation-v2) DISPLAY_NAME="GiwaAttestationV2" ;;
+            giwa-attestation-v2-android) DISPLAY_NAME="GiwaAttestationV2Android" ;;
+            giwa-attestation-v2-android-factory) DISPLAY_NAME="GiwaAttestationV2AndroidFactory" ;;
+            dojang-playground-v2) DISPLAY_NAME="DojangPlaygroundV2" ;;
+            dojang-playground-v2-android) DISPLAY_NAME="DojangPlaygroundV2Android" ;;
+            dojang-playground-v2-android-factory) DISPLAY_NAME="DojangPlaygroundV2AndroidFactory" ;;
+            *) echo -e "${RED}Error: no GIWA v2 package named '$COMMAND'${NC}"; exit 1 ;;
+        esac
+        SOL_FILE="$COMMAND/target/$DISPLAY_NAME.sol"
+        SCRIPT_FILE="script/Deploy$DISPLAY_NAME.s.sol"
+        ;;
     giwa-attestation)
         SOL_FILE="giwa-attestation/target/GiwaAttestation.sol"
         SCRIPT_FILE="script/DeployGiwaAttestation.s.sol"
@@ -536,15 +562,29 @@ BROADCAST_FILE="$BROADCAST_ROOT/$(basename "$SCRIPT_FILE")/$CHAIN_ID/run-latest.
 # 200 -> 1530 gas per byte), forge 1.4.3 under-estimated a 24 KB verifier by
 # about 7x and every deploy ran out of gas (2026-10-23; drpc trace: "out of
 # gas", stateGasUsed present). The node knows its own fork rules.
+#
+# A run that fails before writing any broadcast sent nothing, so it is safe to
+# try again: on 2026-11-27 GIWA Sepolia's RPC refused forge's first connection
+# ("could not instantiate forked environment") for one of six deploys. A run
+# that wrote a broadcast is never repeated -- a transaction may be out.
 touch "$RUN_MARKER"
 sleep 1
-forge script "$SCRIPT_FILE" \
-    --rpc-url "$RPC_URL" \
-    --broadcast \
-    "${LINK_FLAGS[@]}" \
-    --skip-simulation \
-    --gas-estimate-multiplier "${GAS_ESTIMATE_MULTIPLIER:-130}" \
-    $VERIFY_FLAGS || FORGE_STATUS=$?
+for forge_attempt in 1 2 3; do
+    FORGE_STATUS=0
+    forge script "$SCRIPT_FILE" \
+        --rpc-url "$RPC_URL" \
+        --broadcast \
+        "${LINK_FLAGS[@]}" \
+        --skip-simulation \
+        --gas-estimate-multiplier "${GAS_ESTIMATE_MULTIPLIER:-130}" \
+        $VERIFY_FLAGS || FORGE_STATUS=$?
+    if [ "$FORGE_STATUS" -eq 0 ]; then break; fi
+    if [ -f "$BROADCAST_FILE" ] && [ "$BROADCAST_FILE" -nt "$RUN_MARKER" ]; then break; fi
+    if [ "$forge_attempt" -lt 3 ]; then
+        echo -e "${RED}forge failed before broadcasting anything (attempt $forge_attempt of 3); trying again in 5s${NC}"
+        sleep 5
+    fi
+done
 
 # RECORD THE ADDRESS, from the broadcast forge just wrote.
 #
@@ -566,8 +606,18 @@ fi
 # 2026-10-22 three Ethereum Sepolia deploys ran out of gas (gas used == the
 # estimated limit, status 0) and each was reported "IS deployed" at an address
 # with no code. Only an address that now holds code counts.
+# A load-balanced RPC can answer from a node a block or two behind the one
+# that took the transaction: on 2026-11-27 GIWA Sepolia returned no code for
+# DojangPlaygroundV2Android right after a successful receipt, and the code was
+# there seconds later. So the check is asked again before it counts as absent.
 if [ -n "$DEPLOYED_VERIFIER" ]; then
-    CODE=$(cast code "$DEPLOYED_VERIFIER" --rpc-url "$RPC_URL" 2>/dev/null)
+    CODE=""
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        CODE=$(cast code "$DEPLOYED_VERIFIER" --rpc-url "$RPC_URL" 2>/dev/null)
+        if [ -n "$CODE" ] && [ "$CODE" != "0x" ]; then break; fi
+        echo " No code at $DEPLOYED_VERIFIER yet (attempt $attempt of 10); asking again in 3s"
+        sleep 3
+    done
     if [ -z "$CODE" ] || [ "$CODE" = "0x" ]; then
         echo -e "${RED}No code at $DEPLOYED_VERIFIER: the deploy transaction did not create the contract.${NC}"
         DEPLOYED_VERIFIER=""

@@ -15,6 +15,11 @@
 # quietly finds nothing to compare is worse than no check.
 
 set -euo pipefail
+# A NODE_OPTIONS that preloads a file which no longer exists (a terminal
+# wrapper's temporary preload) makes every `node` here crash before running,
+# and the SDK read below then reports "cannot read the shipped circuit list";
+# these scripts need none. Same as the fixture scripts (2026-10-28).
+unset NODE_OPTIONS
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CIRCUITS_DIR="$(dirname "$SCRIPT_DIR")"

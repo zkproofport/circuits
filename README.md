@@ -19,11 +19,13 @@ This repository contains executable circuit code, shared Noir libraries, generat
 
 [`coinbase-country-attestation-v2`](coinbase-country-attestation-v2) is the same next version of CIP-2's circuit: the statement also carries the country the signer saw on the unrevoked attestation, and the country list rule is unchanged. [`coinbase-country-attestation-v2-android`](coinbase-country-attestation-v2-android) and [`coinbase-country-attestation-v2-android-factory`](coinbase-country-attestation-v2-android-factory) are its Android signers; the shared checks are [`coinbase-country-v2-libs`](coinbase-country-v2-libs).
 
+[`giwa-attestation-v2`](giwa-attestation-v2) and [`dojang-playground-v2`](dojang-playground-v2) are the next versions of `giwa-attestation` and `dojang-playground` (same circuit ids, the v1 public inputs in the same order, then `attested_at`): the issuing transaction is checked as before, and a signed status statement says the attestation was neither revoked nor past its `expirationTime` when it was read from GIWA Sepolia's EAS. The statement is the Coinbase v2 layout plus the 8-byte expiry, checked in [`giwa-v2-libs`](giwa-v2-libs) (`src/statement.nr`); it is signed by Apple App Attest or the AI server, or, in the `-android` and `-android-factory` packages, by an Android key as below. The iPhone/server packages are 2^20, the Android ones 2^21. Fixtures and the acceptance run: `scripts/giwa-v2/`.
+
 ### Android signer packages
 
 [`oidc-domain-attestation-android`](oidc-domain-attestation-android) and [`coinbase-attestation-v2-android`](coinbase-attestation-v2-android) serve the same circuit ids, public inputs, statements and nullifiers as `oidc-domain-attestation` and `coinbase-attestation-v2`; only the statement's signer differs. There it is an Android phone's hardware-backed key, proven in-circuit by Android key attestation ([`android-key-attestation`](android-key-attestation)): a Remote Key Provisioning chain under Google's Key Attestation CA1 root, valid at the statement's time, for a key generated in TEE or StrongBox by `com.masselabs.zkproofport` signed with its Play app signing certificate, on a device with a locked bootloader and verified boot. [`oidc-domain-attestation-android-factory`](oidc-domain-attestation-android-factory) and [`coinbase-attestation-v2-android-factory`](coinbase-attestation-v2-android-factory) serve the same ids for devices whose attestation keys were provisioned at the factory (launched with Android 12 or earlier): a chain under Google's RSA root plus a Google Play Integrity verdict for the same statement ([`play-integrity`](play-integrity)). Each package has its own verifier (2^21). The token and Coinbase checks are shared libraries ([`oidc-libs`](oidc-libs), [`coinbase-v2-libs`](coinbase-v2-libs)); [`statement-signer`](statement-signer) pins every trust anchor.
 
-`coinbase-libs`, `coinbase-v2-libs`, `oidc-libs`, `app-attest-libs`, `android-key-attestation`, `play-integrity`, `statement-signer` and `oprf-nullifier-libs` are shared libraries. `_archived-poc` (which holds the retired `coinbase-kyc` reference circuit) and `zktls` are outside the current credential CIP mapping.
+`coinbase-libs`, `coinbase-v2-libs`, `giwa-v2-libs`, `oidc-libs`, `app-attest-libs`, `android-key-attestation`, `play-integrity`, `statement-signer` and `oprf-nullifier-libs` are shared libraries. `_archived-poc` (which holds the retired `coinbase-kyc` reference circuit) and `zktls` are outside the current credential CIP mapping.
 
 ## Implemented circuits
 
@@ -59,7 +61,8 @@ Proves that the signing wallet holds a Human Passport scoreV2 attestation whose 
 
 Every wallet credential circuit -- `coinbase-attestation`,
 `coinbase-country-attestation`, the six `coinbase-*-attestation-v2*`
-packages, `giwa-attestation`, `dojang-playground` and `human-passport-score`
+packages, `giwa-attestation`, `dojang-playground`, their six `-v2*` packages
+and `human-passport-score`
 -- publishes the nullifier of [`oprf-nullifier-libs`](oprf-nullifier-libs)
 (TACEO's construction):
 
@@ -103,6 +106,8 @@ Both are pinned in [`toolchain.env`](toolchain.env); install them with `./script
 ./scripts/build.sh oidc-domain-attestation
 ./scripts/build.sh giwa-attestation
 ./scripts/build.sh dojang-playground
+./scripts/build.sh giwa-attestation-v2      # and -android, -android-factory
+./scripts/build.sh dojang-playground-v2     # and -android, -android-factory
 ```
 
 Generated Solidity verifiers expose the common interface:

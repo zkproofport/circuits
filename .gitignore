@@ -66,6 +66,7 @@ coinbase-attestation-v2-mutant/
 oidc-domain-attestation-synthetic-anchors/
 oidc-domain-attestation-mutant/
 statement-signer-synthetic-anchors/
+statement-signer-synthetic-anchors.tmp.*/
 statement-signer-mutant/
 app-attest-libs-mutant/
 oidc-domain-attestation-android-synthetic-anchors/
@@ -110,3 +111,23 @@ human-passport-mutant/
 human-passport-real-issuer-check/target/
 # OPRF nullifier library mutation copy (scripts/oprf-nullifier/mutation-check.sh).
 oprf-nullifier-libs-mutant/
+# GIWA KYC and Dojang Playground v2 (2026-11-27, status statement with the
+# expiry; scripts/giwa-v2/): the acceptance and mutation copies, and the
+# Android packages' 2^21 reference strings, published in parts.
+giwa-attestation-v2-synthetic-anchors/
+giwa-attestation-v2-mutant/
+giwa-attestation-v2-android-synthetic-anchors/
+giwa-attestation-v2-android-mutant/
+giwa-attestation-v2-android-factory-synthetic-anchors/
+giwa-attestation-v2-android-factory-mutant/
+dojang-playground-v2-synthetic-anchors/
+dojang-playground-v2-mutant/
+dojang-playground-v2-android-synthetic-anchors/
+dojang-playground-v2-android-mutant/
+dojang-playground-v2-android-factory-synthetic-anchors/
+dojang-playground-v2-android-factory-mutant/
+giwa-v2-libs-mutant/
+giwa-attestation-v2-android/target/*.srs
+giwa-attestation-v2-android-factory/target/*.srs
+dojang-playground-v2-android/target/*.srs
+dojang-playground-v2-android-factory/target/*.srs

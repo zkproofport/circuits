@@ -1,0 +1,11 @@
+[package]
+name = "giwa_attestation_v2_android_factory"
+type = "bin"
+version = "0.1.0"
+authors = ["zkproofport"]
+
+[dependencies]
+coinbase_libs = { path = "../coinbase-libs" }
+giwa_v2_libs = { path = "../giwa-v2-libs" }
+statement_signer = { path = "../statement-signer" }
+oprf_nullifier_libs = { path = "../oprf-nullifier-libs" }
