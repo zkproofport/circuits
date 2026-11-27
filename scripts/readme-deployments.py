@@ -54,8 +54,14 @@ CIRCUITS = [
     ('CoinbaseCountryAttestationV2', 'Coinbase Country v2 (pre-release)'),
     ('CoinbaseCountryAttestationV2Android', 'Coinbase Country v2 (Android)'),
     ('CoinbaseCountryAttestationV2AndroidFactory', 'Coinbase Country v2 (Android, factory keys)'),
-    ('GiwaAttestation', 'GIWA attestation'),
-    ('DojangPlayground', 'Dojang Playground'),
+    ('GiwaAttestation', 'GIWA attestation (v1, issuing transaction only)'),
+    ('DojangPlayground', 'Dojang Playground (v1, issuing transaction only)'),
+    ('GiwaAttestationV2', 'GIWA attestation v2 (revocation and expiry)'),
+    ('GiwaAttestationV2Android', 'GIWA attestation v2 (Android)'),
+    ('GiwaAttestationV2AndroidFactory', 'GIWA attestation v2 (Android, factory keys)'),
+    ('DojangPlaygroundV2', 'Dojang Playground v2 (revocation and expiry)'),
+    ('DojangPlaygroundV2Android', 'Dojang Playground v2 (Android)'),
+    ('DojangPlaygroundV2AndroidFactory', 'Dojang Playground v2 (Android, factory keys)'),
     ('HumanPassportScore', 'Human Passport score'),
 ]
 EXCLUDED_SCRIPTS = {

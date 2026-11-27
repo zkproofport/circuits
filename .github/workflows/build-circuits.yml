@@ -209,7 +209,13 @@ jobs:
           # circuit had built.
           git add -A ':(glob)**/target/**'
           git commit -m "chore(circuits): rebuild artifacts with the pinned toolchain"
-          git push
+          # A build takes about an hour; a commit pushed to the branch meanwhile
+          # (a README or a deployment record) made a bare push fail as
+          # non-fast-forward. This commit touches only **/target/**, so it
+          # rebases cleanly over anything that does not; a conflict there stops
+          # the run, which is the right answer.
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Keep the build logs
         if: always()
