@@ -10,7 +10,7 @@
  *   node issue.js --type 0   # legacy, EIP-155
  *   node issue.js --type 2   # EIP-1559
  *
- * Needs circuits/.env.development (PRIVATE_KEY, GIWA_SEPOLIA_RPC_URL) and a
+ * Needs circuits/.env.development (ATTESTED_WALLET_KEY, GIWA_SEPOLIA_RPC_URL) and a
  * little GIWA Sepolia ETH: the fee is read from the contract, 0.001 ETH when
  * this was written.
  */
@@ -24,7 +24,7 @@ async function main() {
 
   const env = loadEnv();
   const provider = new ethers.JsonRpcProvider(env.GIWA_SEPOLIA_RPC_URL);
-  const wallet = new ethers.Wallet(env.PRIVATE_KEY, provider);
+  const wallet = new ethers.Wallet(env.ATTESTED_WALLET_KEY, provider);
   const faucet = new ethers.Contract(FAUCET, ['function fee() view returns (uint256)', 'function payAndIssueEAS() payable returns (bytes32)'], wallet);
   const fee = await faucet.fee();
 

@@ -28,9 +28,11 @@
 #                      (signed, never sent), from scripts/dojang-playground/make-fixtures.sh
 # Each is rebuilt with its own script when missing (that needs GIWA_SEPOLIA_RPC_URL).
 #
-# The wallet is 0x5A3E649208Ae15ec52496c1Ae23b2Ff89Ac02f0c: PRIVATE_KEY in
-# circuits/.env.development (the key the v1 fixtures use), or
-# ATTESTED_WALLET_KEY already in the environment. It reaches the generator
+# The wallet is 0x5A3E649208Ae15ec52496c1Ae23b2Ff89Ac02f0c, the attested
+# test wallet: ATTESTED_WALLET_KEY in the environment or in
+# circuits/.env.development (the key the v1 fixtures use). Not PRIVATE_KEY:
+# that is the deployer, rotated on 2026-12-11; this test wallet's key is
+# public and controls nothing, which is fine for fixtures. It reaches the generator
 # through the environment and is never printed; the generator refuses a key
 # for another wallet than the v1 fixture's.
 #
@@ -78,9 +80,9 @@ case "$CIRCUIT_ID" in
 esac
 
 if [ -z "${ATTESTED_WALLET_KEY:-}" ]; then
-  [ -f "$ENV_FILE" ] || { echo "no wallet key: set ATTESTED_WALLET_KEY or provide circuits/.env.development (PRIVATE_KEY)" >&2; exit 1; }
-  ATTESTED_WALLET_KEY=$(grep -E '^PRIVATE_KEY=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '"'"'")
-  [ -n "$ATTESTED_WALLET_KEY" ] || { echo "PRIVATE_KEY missing from $ENV_FILE" >&2; exit 1; }
+  [ -f "$ENV_FILE" ] || { echo "no wallet key: set ATTESTED_WALLET_KEY or provide circuits/.env.development (ATTESTED_WALLET_KEY)" >&2; exit 1; }
+  ATTESTED_WALLET_KEY=$(grep -E '^ATTESTED_WALLET_KEY=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '"'"'")
+  [ -n "$ATTESTED_WALLET_KEY" ] || { echo "ATTESTED_WALLET_KEY missing from $ENV_FILE" >&2; exit 1; }
 fi
 export ATTESTED_WALLET_KEY
 

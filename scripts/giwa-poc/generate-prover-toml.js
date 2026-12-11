@@ -84,7 +84,9 @@ function toTomlArray2D(rows) {
 }
 
 async function main() {
-  const user = new ethers.Wallet(env.PRIVATE_KEY);
+  // The attested test wallet, not the deployer: ATTESTED_WALLET_KEY.
+  if (!env.ATTESTED_WALLET_KEY) throw new Error('ATTESTED_WALLET_KEY missing from circuits/.env.development');
+  const user = new ethers.Wallet(env.ATTESTED_WALLET_KEY);
   const attester = new ethers.Wallet(env.GIWA_MOCK_UPBIT_ATTESTER_PRIVATE_KEY);
   const provider = new ethers.JsonRpcProvider(env.GIWA_SEPOLIA_RPC_URL);
 
@@ -98,7 +100,7 @@ async function main() {
   const attestedAddress = ethers.getAddress('0x' + txObj.data.slice(34));
   if (attestedAddress !== user.address) {
     throw new Error(
-      `this attestation is for ${attestedAddress}, but the key in .env.development is ${user.address}. ` +
+      `this attestation is for ${attestedAddress}, but ATTESTED_WALLET_KEY in .env.development is ${user.address}. ` +
       'The circuit needs the ATTESTED wallet to sign, so pick a tx that attests this wallet ' +
       '(or run attest-account.js to create one).'
     );

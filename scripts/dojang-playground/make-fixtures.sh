@@ -5,7 +5,7 @@
 #
 #   scripts/dojang-playground/make-fixtures.sh
 #
-# Needs circuits/.env.development (PRIVATE_KEY, GIWA_SEPOLIA_RPC_URL).
+# Needs circuits/.env.development (ATTESTED_WALLET_KEY, GIWA_SEPOLIA_RPC_URL).
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

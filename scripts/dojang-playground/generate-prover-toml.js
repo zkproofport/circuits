@@ -141,7 +141,7 @@ function signedLocally(user, variant) {
 
 async function main() {
   const env = loadEnv();
-  const user = new ethers.Wallet(env.PRIVATE_KEY);
+  const user = new ethers.Wallet(env.ATTESTED_WALLET_KEY);
 
   const { raw, label } = TX_ARG
     ? await fromChain(env, RECORDED[TX_ARG] || TX_ARG, user)
