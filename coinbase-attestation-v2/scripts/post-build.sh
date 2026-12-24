@@ -9,6 +9,9 @@
 set -e
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPTS="$(cd "$HERE/../scripts" && pwd)"
+# The pinned nargo, also when this hook is run directly rather than by build.sh.
+# shellcheck disable=SC1091
+. "$SCRIPTS/lib/toolchain.sh"
 LOG=$(mktemp)
 trap 'rm -f "$LOG"' EXIT
 echo "App Attest library tests:"

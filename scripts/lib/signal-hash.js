@@ -25,6 +25,7 @@ const { ethers } = require('../node_modules/ethers');
 
 const CIRCUITS_WITH_SIGNAL_HASH = Object.freeze([
   'coinbase_attestation', 'coinbase_country_attestation', 'giwa_attestation', 'dojang_playground', 'human_passport_score',
+  'binance_attestation',
 ]);
 const MAX_SCOPE_BYTES = 4096;
 const REQUEST_ID = /^[A-Za-z0-9-]{1,128}$/;

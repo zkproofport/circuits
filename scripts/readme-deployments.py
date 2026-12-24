@@ -33,6 +33,7 @@ CHAINS = [
     (84532, 'Base Sepolia'),
     (8453, 'Base Mainnet'),
     (91342, 'GIWA Sepolia'),
+    (97, 'BNB Smart Chain Testnet'),
 ]
 # Chains with broadcasts that the README does not publish, and why.
 EXCLUDED_CHAINS = {
@@ -54,6 +55,7 @@ CIRCUITS = [
     ('CoinbaseCountryAttestationV2', 'Coinbase Country v2 (pre-release)'),
     ('CoinbaseCountryAttestationV2Android', 'Coinbase Country v2 (Android)'),
     ('CoinbaseCountryAttestationV2AndroidFactory', 'Coinbase Country v2 (Android, factory keys)'),
+    ('BinanceAttestation', 'Binance KYC'),
     ('GiwaAttestation', 'GIWA attestation (v1, issuing transaction only)'),
     ('DojangPlayground', 'Dojang Playground (v1, issuing transaction only)'),
     ('GiwaAttestationV2', 'GIWA attestation v2 (revocation and expiry)'),

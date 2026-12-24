@@ -216,7 +216,7 @@ else
     # Load the RPC URLs the way deploy_verifier.sh does, so the check runs from a
     # plain shell. Values already exported by the caller win.
     case "$NETWORK" in
-      base-sepolia|sepolia|giwa-sepolia) ENV_FILE="$CIRCUITS_DIR/.env.development" ;;
+      base-sepolia|sepolia|giwa-sepolia|bsc-testnet) ENV_FILE="$CIRCUITS_DIR/.env.development" ;;
       base|mainnet) ENV_FILE="$CIRCUITS_DIR/.env.production" ;;
       *) ENV_FILE="" ;;
     esac
@@ -233,6 +233,7 @@ else
       # check grew under scripts/giwa-poc/. One table, so the next circuit on a new
       # chain adds a line instead of a script.
       giwa-sepolia) RPC_URL="${GIWA_SEPOLIA_RPC_URL:-https://sepolia-rpc.giwa.io/}"; CHAIN_ID=91342 ;;
+      bsc-testnet) RPC_URL="${BSC_TESTNET_RPC_URL:-}"; CHAIN_ID=97 ;;
       base-sepolia) RPC_URL="${BASE_SEPOLIA_RPC_URL:-}"; CHAIN_ID=84532 ;;
       sepolia) RPC_URL="${SEPOLIA_RPC_URL:-}"; CHAIN_ID=11155111 ;;
       base) RPC_URL="${BASE_RPC_URL:-}"; CHAIN_ID=8453 ;;
@@ -240,7 +241,7 @@ else
       # A running anvil that `deploy_verifier.sh <pkg> anvil` deployed to; the
       # same ANVIL_RPC_URL and DEPLOY_OUTPUT_DIR (scripts/test-deploy-verifier.sh).
       anvil) RPC_URL="${ANVIL_RPC_URL:-}"; CHAIN_ID=31337 ;;
-      *) echo "Unknown network '$NETWORK'. Known: giwa-sepolia, base-sepolia, sepolia, base, mainnet, anvil, local." >&2; exit 1 ;;
+      *) echo "Unknown network '$NETWORK'. Known: giwa-sepolia, bsc-testnet, base-sepolia, sepolia, base, mainnet, anvil, local." >&2; exit 1 ;;
     esac
 
     if [ -z "$RPC_URL" ]; then

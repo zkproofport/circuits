@@ -111,7 +111,7 @@ fn main(
 
     assert(tx.to == PLAYGROUND_FAUCET, "Transaction is not to the Playground faucet");
     assert(tx.data_length == 4, "Calldata is not a bare payAndIssueEAS() call");
-    assert(tx.selector == PAY_AND_ISSUE_SELECTOR, "Transaction does not call payAndIssueEAS()");
+    assert(tx.calldata == PAY_AND_ISSUE_SELECTOR, "Transaction does not call payAndIssueEAS()");
 
     // PART 3: one nullifier per wallet per (domain, scope), from the OPRF
     verify_oprf_nullifier(

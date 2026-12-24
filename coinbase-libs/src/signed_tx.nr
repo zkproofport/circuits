@@ -28,14 +28,15 @@ use crate::rlp;
 
 pub global MAX_TX_LEN: u32 = 300;
 
-pub struct SignedTx {
+pub struct SignedTx<let N: u32> {
     pub unsigned_hash: [u8; 32],
     /// r ++ s, each left-padded to 32 bytes.
     pub signature: [u8; 64],
     pub to: [u8; 20],
     pub data_length: u32,
-    /// The first four bytes of calldata. Zero when data is shorter.
-    pub selector: [u8; 4],
+    /// The first N bytes of calldata, N chosen by the caller: 4 for the
+    /// selector alone. Zero past `data_length`, so check that too.
+    pub calldata: [u8; N],
 }
 
 /// Big-endian integer of `len` bytes starting at `offset`.
@@ -99,7 +100,14 @@ fn rlp_uint(value: u64) -> ([u8; 9], u32) {
     (out, len)
 }
 
-pub fn parse_signed_tx(raw: [u8; MAX_TX_LEN], tx_length: u32, chain_id: u64) -> SignedTx {
+// One function, generic in the calldata length: a wrapper around an inner
+// parser moved the bytecode of circuits whose keys are already deployed
+// (scripts/check-bytecode-unchanged.sh, 2026-12-23).
+pub fn parse_signed_tx<let N: u32>(
+    raw: [u8; MAX_TX_LEN],
+    tx_length: u32,
+    chain_id: u64,
+) -> SignedTx<N> {
     assert(tx_length <= MAX_TX_LEN, "Transaction longer than the input buffer");
     let first = raw[0];
     let typed = first == 0x02;
@@ -206,14 +214,14 @@ pub fn parse_signed_tx(raw: [u8; MAX_TX_LEN], tx_length: u32, chain_id: u64) -> 
     }
 
     let data_length = list.length[f_data];
-    let mut selector: [u8; 4] = [0; 4];
-    for i in 0..4 {
+    let mut calldata: [u8; N] = [0; N];
+    for i in 0..N {
         if i < data_length {
-            selector[i] = body[list.offset[f_data] + i];
+            calldata[i] = body[list.offset[f_data] + i];
         }
     }
 
-    SignedTx { unsigned_hash, signature, to, data_length, selector }
+    SignedTx { unsigned_hash, signature, to, data_length, calldata }
 }
 
 #[test]

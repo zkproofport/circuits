@@ -3,8 +3,8 @@
 #
 #   scripts/coinbase-attestation-v2/real-anchors-check.sh [package-dir]
 #     package-dir: coinbase-attestation-v2 (default) or
-#     coinbase-country-attestation-v2, giwa-attestation-v2 or
-#     dojang-playground-v2, which pin the same anchors through
+#     coinbase-country-attestation-v2, giwa-attestation-v2,
+#     dojang-playground-v2 or binance-attestation, which pin the same anchors through
 #     ../statement-signer
 #
 # Every other case runs in the synthetic-anchors copy (make-fixtures.sh), so
@@ -36,7 +36,8 @@ case "$PKG" in
   coinbase-attestation-v2) FIXTURES="scripts/coinbase-attestation-v2/make-fixtures.sh" ;;
   coinbase-country-attestation-v2) FIXTURES="scripts/coinbase-country-attestation-v2/make-fixtures.sh" ;;
   giwa-attestation-v2|dojang-playground-v2) FIXTURES="scripts/giwa-v2/make-fixtures.sh $PKG" ;;
-  *) echo "Unknown package '$PKG'. Known: coinbase-attestation-v2, coinbase-country-attestation-v2, giwa-attestation-v2, dojang-playground-v2." >&2; exit 1 ;;
+  binance-attestation) FIXTURES="scripts/binance/make-fixtures.sh" ;;
+  *) echo "Unknown package '$PKG'. Known: coinbase-attestation-v2, coinbase-country-attestation-v2, giwa-attestation-v2, dojang-playground-v2, binance-attestation." >&2; exit 1 ;;
 esac
 REAL="$CIRCUITS/$PKG"
 VECTORS="$REAL/test-vectors"

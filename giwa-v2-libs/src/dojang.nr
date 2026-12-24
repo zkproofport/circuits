@@ -71,7 +71,7 @@ pub fn check_request_and_tx(
     assert(valid_tx_sig, "Issuance transaction was not signed by this wallet");
     assert(tx.to == ATTESTER, "Transaction is not to the Playground faucet");
     assert(tx.data_length == 4, "Calldata is not a bare payAndIssueEAS() call");
-    assert(tx.selector == PAY_AND_ISSUE_SELECTOR, "Transaction does not call payAndIssueEAS()");
+    assert(tx.calldata == PAY_AND_ISSUE_SELECTOR, "Transaction does not call payAndIssueEAS()");
 
     message_hash
 }

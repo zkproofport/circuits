@@ -1,7 +1,7 @@
 #!/bin/bash
 # Acceptance run for a circuit that signs an EIP-712 action OR a signal hash.
 #
-# `giwa_attestation`, `dojang_playground` (v1 and every v2 package), `coinbase_attestation_v2` and `coinbase_country_attestation_v2` (every package of each) work this way. The run takes the circuit directory rather
+# `giwa_attestation`, `dojang_playground` (v1 and every v2 package), `coinbase_attestation_v2` and `coinbase_country_attestation_v2` (every package of each) and `binance_attestation` work this way. The run takes the circuit directory rather
 # than assuming GIWA, so the next circuit with the same branch reuses it instead
 # of growing a second copy -- two copies of an acceptance run is how two
 # circuits come to be checked to different standards.
@@ -136,6 +136,15 @@ case "$CIRCUIT_REL" in
         OPRF_ID=dojang_playground
         OPRF_SWAP_REFUSAL="statement does not bind this scope"
         ;;
+    binance-attestation-synthetic-anchors)
+        # binance_attestation: wallet, operators and mint transactions are
+        # synthetic too (scripts/binance/profile.js), so nothing but the
+        # repository is needed to rebuild them.
+        REGEN="$SCRIPT_DIR/binance/make-fixtures.sh"
+        REGEN_NEEDS="$SCRIPT_DIR/binance/profile.js"
+        OPRF_ID=binance_attestation
+        OPRF_SWAP_REFUSAL="statement does not bind this scope"
+        ;;
     *)
         echo "No fixture recipe for $CIRCUIT_REL. Add one here rather than running it by hand."
         exit 1
@@ -153,7 +162,8 @@ if [ ! -f Prover.toml ] || [ ! -f Prover.no-action.toml ] \
    || { case "$CIRCUIT_REL" in coinbase-country-attestation-v2*) [ ! -f "$VECTORS/client_other_country.toml" ] ;; *) false ;; esac; } \
    || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
    || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-factory-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
-   || { case "$CIRCUIT_REL" in giwa-attestation-v2*|dojang-playground-v2*) [ ! -f "$VECTORS/expired_at_attested_at.toml" ] ;; *) false ;; esac; }; then
+   || { case "$CIRCUIT_REL" in giwa-attestation-v2*|dojang-playground-v2*) [ ! -f "$VECTORS/expired_at_attested_at.toml" ] ;; *) false ;; esac; } \
+   || { [ "$CIRCUIT_REL" = binance-attestation-synthetic-anchors ] && [ ! -f "$VECTORS/client_balance_zero.toml" ]; }; then
   if [ -f "$REGEN_NEEDS" ]; then
     echo "  fixtures missing -- regenerating"
     $REGEN > "$VECTORS/regenerate.log" 2>&1 || {
@@ -246,6 +256,7 @@ giwa_v2_statement_cases() {
       refuse "coinbase_statement_replay"    "test-vectors/coinbase_statement_replay"    "statement is for another circuit"
       refuse "stale_timestamp_resigned"     "test-vectors/stale_timestamp_resigned"     "statement timestamp is not the public timestamp"
       refuse "oidc_statement_magic_swapped" "test-vectors/oidc_statement_magic_swapped" "statement is for another circuit"
+      refuse "holding_statement_replay"     "test-vectors/holding_statement_replay"     "statement is not a ZKProofport status statement"
     fi
 }
 
@@ -276,6 +287,92 @@ giwa_v2_tx_cases() {
         ;;
       *) echo "  FAILED   no issuance transaction cases for $CIRCUIT_REL"; FAILED=$((FAILED + 1)) ;;
     esac
+}
+
+# Who signed the statement: the iPhone (App Attest) / server signer of
+# statement-signer, the same for every circuit that takes it.
+app_server_signer_cases() {
+    echo ""
+    echo "Accepted (server kind; Prover.toml and Prover.no-action.toml are the app kind):"
+    accept "server_action"               "test-vectors/server_action"
+    accept "server_no_action"            "test-vectors/server_no_action"
+    accept "server_ignores_chain_fields" "test-vectors/server_ignores_chain_fields"
+    echo ""
+    echo "Refused (who signed the statement):"
+    refuse "server_other_key"                "test-vectors/server_other_key"                "Statement signature is invalid"
+    refuse "server_high_s"                   "test-vectors/server_high_s"                   "Statement signature is invalid"
+    refuse "kind_flipped_app_to_server"      "test-vectors/kind_flipped_app_to_server"      "Statement signature is invalid"
+    refuse "kind_flipped_server_to_app"      "test-vectors/kind_flipped_server_to_app"      "No App Attest certificate chain"
+    refuse "kind_zero"                       "test-vectors/kind_zero"                       "Unknown statement signer kind"
+    refuse "kind_unknown"                    "test-vectors/kind_unknown"                    "Unknown statement signer kind"
+    refuse "app_chain_with_server_signature" "test-vectors/app_chain_with_server_signature" "Statement signature is invalid"
+    refuse "cert_bad_signature"              "test-vectors/cert_bad_signature"              "Credential certificate is not signed by the App Attest intermediate"
+    refuse "cert_other_ca"                   "test-vectors/cert_other_ca"                   "Credential certificate is not signed by the App Attest intermediate"
+    refuse "cert_other_app"                  "test-vectors/cert_other_app"                  "Credential certificate is for another app"
+    refuse "cert_high_s"                     "test-vectors/cert_high_s"                     "Signature s value is not in canonical form"
+    refuse "attestation_not_certified"       "test-vectors/attestation_not_certified"       "Attestation authenticator data is not the one Apple certified"
+    refuse "env_development"                 "test-vectors/env_development"                 "App Attest environment does not match"
+    refuse "assertion_other_key"             "test-vectors/assertion_other_key"             "Statement signature is invalid"
+    refuse "assertion_wrong_rpid"            "test-vectors/assertion_wrong_rpid"            "Assertion is not for this app"
+    refuse "assertion_counter_zero"          "test-vectors/assertion_counter_zero"          "Assertion counter is zero"
+    refuse "assertion_high_s"                "test-vectors/assertion_high_s"                "Statement signature is invalid"
+}
+
+# binance_attestation: the mint transaction (binance-libs/src/babt.nr).
+binance_tx_cases() {
+    echo ""
+    echo "Mint transaction and signer list:"
+    accept "tx_eip1559" "test-vectors/tx_eip1559"
+    accept "tx_short_scalar" "test-vectors/tx_short_scalar"
+    accept "signer_list_one" "test-vectors/signer_list_one"
+    accept "signer_list_three" "test-vectors/signer_list_three"
+    accept "signer_list_256" "test-vectors/signer_list_256"
+    node "$TAMPER" Prover.toml "$VECTORS/wrong_signer_root.toml" fill signer_list_merkle_root > /dev/null \
+      && refuse "wrong_signer_root" "test-vectors/wrong_signer_root" "Signer not in valid list"
+    refuse "tx_unlisted_signer" "test-vectors/tx_unlisted_signer" "Signer not in valid list"
+    refuse "tx_signed_by_wallet" "test-vectors/tx_signed_by_wallet" "Signer not in valid list"
+    refuse "tx_signed_by_other_key" "test-vectors/tx_signed_by_other_key" "Mint transaction was not signed by this issuer key"
+    refuse "tx_wrong_contract" "test-vectors/tx_wrong_contract" "Mint transaction is not to the BABT contract"
+    refuse "tx_contract_creation" "test-vectors/tx_contract_creation" "Transaction has no 20-byte recipient"
+    refuse "tx_revoke" "test-vectors/tx_revoke" "Mint transaction does not call attest(address)"
+    refuse "tx_batch_attest" "test-vectors/tx_batch_attest" "Mint transaction does not call attest(address)"
+    refuse "tx_empty_calldata" "test-vectors/tx_empty_calldata" "Mint transaction does not call attest(address)"
+    refuse "tx_short_calldata" "test-vectors/tx_short_calldata" "Calldata is not a bare attest(address) call"
+    refuse "tx_extra_calldata" "test-vectors/tx_extra_calldata" "Calldata is not a bare attest(address) call"
+    refuse "tx_dirty_padding_first" "test-vectors/tx_dirty_padding_first" "Mint address has nonzero padding"
+    refuse "tx_dirty_padding_last" "test-vectors/tx_dirty_padding_last" "Mint address has nonzero padding"
+    refuse "tx_other_wallet" "test-vectors/tx_other_wallet" "BABT was minted to another wallet"
+    refuse "tx_wrong_chain" "test-vectors/tx_wrong_chain" "Legacy transaction is not EIP-155 for this chain"
+    refuse "tx_wrong_chain_eip1559" "test-vectors/tx_wrong_chain_eip1559" "Transaction is for another chain"
+    refuse "tx_no_chain" "test-vectors/tx_no_chain" "Legacy transaction is not EIP-155 for this chain"
+    refuse "tx_type_1" "test-vectors/tx_type_1" "Unsupported transaction type"
+    refuse "tx_length_overstated" "test-vectors/tx_length_overstated" "tx_length does not match the RLP list"
+}
+
+# binance_attestation: the holding statement (binance-libs/src/statement.nr).
+binance_statement_cases() {
+    echo ""
+    echo "Accepted (the token id is carried, not checked):"
+    accept "token_id_zero" "test-vectors/token_id_zero"
+    accept "token_id_max" "test-vectors/token_id_max"
+    echo ""
+    echo "Refused (the holding statement):"
+    refuse "client_balance_zero" "test-vectors/client_balance_zero" "statement does not say the wallet holds the token"
+    refuse "client_balance_two" "test-vectors/client_balance_two" "statement does not say the wallet holds the token"
+    refuse "client_balance_ff" "test-vectors/client_balance_ff" "statement does not say the wallet holds the token"
+    refuse "server_balance_zero" "test-vectors/server_balance_zero" "statement does not say the wallet holds the token"
+    refuse "client_wallet_mismatch" "test-vectors/client_wallet_mismatch" "statement wallet is not the proven wallet"
+    refuse "client_other_token" "test-vectors/client_other_token" "statement names another token contract"
+    refuse "client_other_chain" "test-vectors/client_other_chain" "statement was read on another chain"
+    refuse "client_other_request" "test-vectors/client_other_request" "statement does not bind this request"
+    refuse "client_other_scope" "test-vectors/client_other_scope" "statement does not bind this scope"
+    refuse "timestamp_changed" "test-vectors/timestamp_changed" "statement timestamp is not the public timestamp"
+    refuse "stale_timestamp_resigned" "test-vectors/stale_timestamp_resigned" "statement timestamp is not the public timestamp"
+    refuse "client_coinbase_tag" "test-vectors/client_coinbase_tag" "statement is for another circuit"
+    refuse "coinbase_statement_replay" "test-vectors/coinbase_statement_replay" "statement is not a ZKProofport token holding statement"
+    refuse "giwa_statement_replay" "test-vectors/giwa_statement_replay" "statement is not a ZKProofport token holding statement"
+    refuse "oidc_statement_replay" "test-vectors/oidc_statement_replay" "statement is not a ZKProofport token holding statement"
+    refuse "oidc_statement_magic_swapped" "test-vectors/oidc_statement_magic_swapped" "statement is for another circuit"
 }
 
 # A fixture the circuit must accept.
@@ -312,7 +409,7 @@ refuse() {
 echo ""
 echo "Acceptance run: $CIRCUIT_NAME"
 echo ""
-echo "Accepted (real attestation, both modes):"
+echo "Accepted (both modes):"
 accept "action"     "Prover"
 accept "no_action"  "Prover.no-action"
 
@@ -399,6 +496,7 @@ case "$CIRCUIT_REL" in
     refuse "stale_timestamp_resigned"        "test-vectors/stale_timestamp_resigned"        "clientData timestamp is not the public timestamp"
     refuse "oidc_statement_replay"           "test-vectors/oidc_statement_replay"           "clientData is not a ZKProofport App Attest statement"
     refuse "oidc_statement_magic_swapped"    "test-vectors/oidc_statement_magic_swapped"    "clientData is for another circuit"
+    refuse "holding_statement_replay"        "test-vectors/holding_statement_replay"        "clientData is not a ZKProofport App Attest statement"
     EXTRA_PROOFS="server_action"
     if [ "$CIRCUIT_REL" = coinbase-country-attestation-v2-synthetic-anchors ]; then
       country_cases
@@ -467,32 +565,15 @@ case "$CIRCUIT_REL" in
     EXTRA_PROOFS="no_action"
     [ "$CIRCUIT_REL" = coinbase-country-attestation-v2-android-factory-synthetic-anchors ] && android_country_cases
     ;;
+  binance-attestation-synthetic-anchors)
+    binance_tx_cases
+    app_server_signer_cases
+    binance_statement_cases
+    EXTRA_PROOFS="server_action no_action"
+    ;;
   giwa-attestation-v2-synthetic-anchors|dojang-playground-v2-synthetic-anchors)
     giwa_v2_tx_cases full
-    echo ""
-    echo "Accepted (server kind; Prover.toml and Prover.no-action.toml are the app kind):"
-    accept "server_action"               "test-vectors/server_action"
-    accept "server_no_action"            "test-vectors/server_no_action"
-    accept "server_ignores_chain_fields" "test-vectors/server_ignores_chain_fields"
-    echo ""
-    echo "Refused (who signed the statement):"
-    refuse "server_other_key"                "test-vectors/server_other_key"                "Statement signature is invalid"
-    refuse "server_high_s"                   "test-vectors/server_high_s"                   "Statement signature is invalid"
-    refuse "kind_flipped_app_to_server"      "test-vectors/kind_flipped_app_to_server"      "Statement signature is invalid"
-    refuse "kind_flipped_server_to_app"      "test-vectors/kind_flipped_server_to_app"      "No App Attest certificate chain"
-    refuse "kind_zero"                       "test-vectors/kind_zero"                       "Unknown statement signer kind"
-    refuse "kind_unknown"                    "test-vectors/kind_unknown"                    "Unknown statement signer kind"
-    refuse "app_chain_with_server_signature" "test-vectors/app_chain_with_server_signature" "Statement signature is invalid"
-    refuse "cert_bad_signature"              "test-vectors/cert_bad_signature"              "Credential certificate is not signed by the App Attest intermediate"
-    refuse "cert_other_ca"                   "test-vectors/cert_other_ca"                   "Credential certificate is not signed by the App Attest intermediate"
-    refuse "cert_other_app"                  "test-vectors/cert_other_app"                  "Credential certificate is for another app"
-    refuse "cert_high_s"                     "test-vectors/cert_high_s"                     "Signature s value is not in canonical form"
-    refuse "attestation_not_certified"       "test-vectors/attestation_not_certified"       "Attestation authenticator data is not the one Apple certified"
-    refuse "env_development"                 "test-vectors/env_development"                 "App Attest environment does not match"
-    refuse "assertion_other_key"             "test-vectors/assertion_other_key"             "Statement signature is invalid"
-    refuse "assertion_wrong_rpid"            "test-vectors/assertion_wrong_rpid"            "Assertion is not for this app"
-    refuse "assertion_counter_zero"          "test-vectors/assertion_counter_zero"          "Assertion counter is zero"
-    refuse "assertion_high_s"                "test-vectors/assertion_high_s"                "Statement signature is invalid"
+    app_server_signer_cases
     giwa_v2_statement_cases full
     EXTRA_PROOFS="server_action no_action"
     ;;

@@ -32,8 +32,9 @@ usage() {
     echo "  coinbase-country-attestation-v2-android-factory  Deploy CoinbaseCountryAttestationV2AndroidFactory (Coinbase Country v2, factory Android + Play Integrity)"
     echo "  giwa-attestation-v2[-android[-factory]]   Deploy GiwaAttestationV2* (GIWA KYC with the device status statement; giwa-sepolia only)"
     echo "  dojang-playground-v2[-android[-factory]]  Deploy DojangPlaygroundV2* (Dojang Playground with the device status statement; giwa-sepolia only)"
+    echo "  binance-attestation            Deploy BinanceAttestation (Binance KYC token holding; bsc-testnet only)"
     echo ""
-    echo "Networks: base-sepolia, sepolia, giwa-sepolia, base, mainnet, anvil"
+    echo "Networks: base-sepolia, sepolia, giwa-sepolia, bsc-testnet, base, mainnet, anvil"
     echo ""
     echo "  anvil: a local anvil node, for checking this script. Reads ANVIL_RPC_URL"
     echo "  and PRIVATE_KEY from the environment (no env file), refuses a chain id"
@@ -59,7 +60,7 @@ NETWORK=$2
 cd "$CIRCUITS_DIR"
 
 case $NETWORK in
-    base-sepolia|sepolia|giwa-sepolia)
+    base-sepolia|sepolia|giwa-sepolia|bsc-testnet)
         ENV_FILE=".env.development"
         ;;
     base|mainnet)
@@ -69,7 +70,7 @@ case $NETWORK in
         ENV_FILE=""
         ;;
     *)
-        echo -e "${RED}Error: Unknown network '$NETWORK'. Known: base-sepolia, sepolia, giwa-sepolia, base, mainnet, anvil.${NC}"
+        echo -e "${RED}Error: Unknown network '$NETWORK'. Known: base-sepolia, sepolia, giwa-sepolia, bsc-testnet, base, mainnet, anvil.${NC}"
         exit 1
         ;;
 esac
@@ -141,6 +142,13 @@ case $NETWORK in
             echo -e "${RED}Error: ANVIL_RPC_URL answers chain id '${ACTUAL_CHAIN_ID:-none}', not anvil's $CHAIN_ID${NC}"
             exit 1
         fi
+        ;;
+    bsc-testnet)
+        RPC_URL="${BSC_TESTNET_RPC_URL:-}"
+        CHAIN_ID=97
+        EXPLORER="https://testnet.bscscan.com"
+        VERIFY_API_KEY="$ETHERSCAN_API_KEY"
+        VERIFY_URL="https://api.etherscan.io/v2/api?chainid=97"
         ;;
     giwa-sepolia)
         RPC_URL="$GIWA_SEPOLIA_RPC_URL"
@@ -463,6 +471,22 @@ case $COMMAND in
         esac
         SOL_FILE="$COMMAND/target/$DISPLAY_NAME.sol"
         SCRIPT_FILE="script/Deploy$DISPLAY_NAME.s.sol"
+        ;;
+    binance-attestation)
+        # Binance KYC: holding the account bound token on BNB Smart Chain,
+        # stated by an App Attest key. The issuing operator is chosen by a
+        # public Merkle root that core compares. Test network only: a mainnet
+        # deployment is a release decision and gets its own row then.
+        case $NETWORK in
+            bsc-testnet|anvil) ;;
+            *)
+                echo -e "${RED}Error: $COMMAND is deployed to bsc-testnet, not $NETWORK${NC}"
+                exit 1
+                ;;
+        esac
+        SOL_FILE="binance-attestation/target/BinanceAttestation.sol"
+        SCRIPT_FILE="script/DeployBinanceAttestation.s.sol"
+        DISPLAY_NAME="BinanceAttestation"
         ;;
     giwa-attestation)
         SOL_FILE="giwa-attestation/target/GiwaAttestation.sol"

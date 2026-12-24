@@ -30,6 +30,7 @@ RPC_VARS = {
     84532: ('.env.development', 'BASE_SEPOLIA_RPC_URL'),
     11155111: ('.env.development', 'SEPOLIA_RPC_URL'),
     91342: ('.env.development', 'GIWA_SEPOLIA_RPC_URL'),
+    97: ('.env.development', 'BSC_TESTNET_RPC_URL'),
     8453: ('.env.production', 'BASE_RPC_URL'),
     1: ('.env.production', 'MAINNET_RPC_URL'),
 }

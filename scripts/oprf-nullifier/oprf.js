@@ -61,6 +61,7 @@ const CIRCUIT_IDS = [
   'giwa_attestation',
   'dojang_playground',
   'human_passport_score',
+  'binance_attestation',
 ];
 function fixtureKey(circuitId) {
   if (!CIRCUIT_IDS.includes(circuitId)) {

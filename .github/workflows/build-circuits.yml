@@ -137,6 +137,7 @@ jobs:
                      dojang-playground-v2 dojang-playground-v2-android \
                      dojang-playground-v2-android-factory \
                      human-passport-score \
+                     binance-attestation \
                      oprf-request-auth \
                      zktls; do
             echo "::group::$dir"
