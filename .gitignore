@@ -132,7 +132,14 @@ giwa-attestation-v2-android-factory/target/*.srs
 dojang-playground-v2-android/target/*.srs
 dojang-playground-v2-android-factory/target/*.srs
 # binance_attestation (2026-12-23, scripts/binance/): the acceptance and
-# mutation copies.
+# mutation copies, and the Android packages' 2^21 reference strings, published
+# in parts.
 binance-attestation-synthetic-anchors/
 binance-attestation-mutant/
+binance-attestation-android-synthetic-anchors/
+binance-attestation-android-mutant/
+binance-attestation-android-factory-synthetic-anchors/
+binance-attestation-android-factory-mutant/
+binance-attestation-android/target/*.srs
+binance-attestation-android-factory/target/*.srs
 binance-libs-mutant/

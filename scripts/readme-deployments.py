@@ -56,6 +56,8 @@ CIRCUITS = [
     ('CoinbaseCountryAttestationV2Android', 'Coinbase Country v2 (Android)'),
     ('CoinbaseCountryAttestationV2AndroidFactory', 'Coinbase Country v2 (Android, factory keys)'),
     ('BinanceAttestation', 'Binance KYC'),
+    ('BinanceAttestationAndroid', 'Binance KYC (Android)'),
+    ('BinanceAttestationAndroidFactory', 'Binance KYC (Android, factory keys)'),
     ('GiwaAttestation', 'GIWA attestation (v1, issuing transaction only)'),
     ('DojangPlayground', 'Dojang Playground (v1, issuing transaction only)'),
     ('GiwaAttestationV2', 'GIWA attestation v2 (revocation and expiry)'),

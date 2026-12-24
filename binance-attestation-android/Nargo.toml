@@ -1,0 +1,11 @@
+[package]
+name = "binance_attestation_android"
+type = "bin"
+version = "0.1.0"
+authors = ["zkproofport"]
+
+[dependencies]
+coinbase_libs = { path = "../coinbase-libs" }
+binance_libs = { path = "../binance-libs" }
+statement_signer = { path = "../statement-signer" }
+oprf_nullifier_libs = { path = "../oprf-nullifier-libs" }

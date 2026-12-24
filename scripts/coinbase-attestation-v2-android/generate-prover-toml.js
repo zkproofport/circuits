@@ -16,7 +16,12 @@
  * ../coinbase-attestation-v2/generate-prover-toml.js; ../giwa-v2/make-fixtures.sh
  * passes them.
  *
- * Needs ATTESTED_WALLET_KEY (make-fixtures.sh reads it from
+ * --circuit binance_attestation (packages binance-attestation-android(-factory);
+ * profile and mint transactions in ../binance/profile.js): wallet, operators and
+ * mints are synthetic, so neither --coinbase nor a wallet key is taken, and the
+ * statement is the 201-byte holding statement. ../binance/make-fixtures.sh runs it.
+ *
+ * Every other circuit needs ATTESTED_WALLET_KEY (make-fixtures.sh reads it from
  * proofport-ai/.env.test and never prints it).
  *
  * The Coinbase half and the 225-byte statement are exactly
@@ -60,15 +65,18 @@ const COUNTRY_SCHEMA = ethers.getBytes('0x1801901fabd0e6189356b4fb52bb0ab855276d
 const tagOf = id => ethers.getBytes(ethers.keccak256(ethers.toUtf8Bytes(id)));
 const COINBASE_ATTESTER = ethers.getBytes('0x357458739F90461b99789350868CD7CF330Dd7EE');
 const GIWA_V2 = require('../giwa-v2/profiles');
+const BINANCE = require('../binance/profile');
 // --circuit coinbase_attestation (default) | coinbase_country_attestation:
 // the same Android signers for the Country v2 packages (227-byte statement with
 // the attestation's country, the country list; --kyc-coinbase for the KYC
 // statement replay) | giwa_attestation | dojang_playground (233-byte status
-// statement with the expiry). An unknown id is an error, never the KYC row.
+// statement with the expiry) | binance_attestation (201-byte holding
+// statement). An unknown id is an error, never the KYC row.
 const PROFILES = {
   coinbase_attestation: { schema: KYC_SCHEMA, attester: COINBASE_ATTESTER, clientDataLen: 225, country: false, expiry: false, tx: 'merkle', label: 'Coinbase KYC v2' },
   coinbase_country_attestation: { schema: COUNTRY_SCHEMA, attester: COINBASE_ATTESTER, clientDataLen: 227, country: true, expiry: false, tx: 'merkle', label: 'Coinbase Country v2' },
   ...GIWA_V2.PROFILES,
+  ...BINANCE.PROFILES,
 };
 const flagOr = (name, fallback) => {
   const args = process.argv.slice(2);
@@ -131,7 +139,7 @@ function highS(sig, n, size) {
 }
 
 function main() {
-  const COINBASE_TOML = path.resolve(opt('--coinbase'));
+  const COINBASE_TOML = PROFILE.holding ? null : path.resolve(opt('--coinbase'));
   const SYN_DIR = path.resolve(opt('--synthetic-dir'));
   const REAL_DIR = path.resolve(opt('--real-dir'));
   const SIGNER = opt('--signer');
@@ -140,9 +148,16 @@ function main() {
   const realRsa = chainJs.rsa4096Params(chainJs.GOOGLE_RSA_ROOT_MODULUS_HEX);
   const testPlay = anchors.testPlayKey();
   const decArr = v => '[' + v.map(x => `"${x.toString()}"`).join(', ') + ']';
-  if (!process.env.ATTESTED_WALLET_KEY) throw new Error('ATTESTED_WALLET_KEY is required');
-  const wallet = new ethers.Wallet(process.env.ATTESTED_WALLET_KEY);
-  const cb = parseToml(fs.readFileSync(COINBASE_TOML, 'utf8'));
+  const walletKey = PROFILE.holding ? PROFILE.walletKey : process.env.ATTESTED_WALLET_KEY;
+  if (!walletKey) throw new Error('ATTESTED_WALLET_KEY is required');
+  const wallet = new ethers.Wallet(walletKey);
+  const mints = PROFILE.holding ? BINANCE.mints(wallet.address) : null;
+  const cb = PROFILE.holding
+    ? { user_address: Array.from(ethers.getBytes(wallet.address)), ...mints.accepted }
+    : parseToml(fs.readFileSync(COINBASE_TOML, 'utf8'));
+  const issuanceLabel = PROFILE.holding
+    ? 'SYNTHETIC mint transaction (scripts/binance/profile.js)'
+    : `real (from ${path.basename(path.dirname(COINBASE_TOML))}/Prover.toml)`;
   const userAddress = Buffer.from(cb.user_address);
   if (ethers.getAddress(ethers.hexlify(userAddress)) !== wallet.address) {
     throw new Error(`${COINBASE_TOML} is for ${ethers.hexlify(userAddress)}, the key is for ${wallet.address}`);
@@ -185,6 +200,12 @@ function main() {
   const attestedAt = Math.floor(Date.now() / 1000);
   const easUid = crypto.randomBytes(32);
   function clientData(req, o = {}) {
+    if (PROFILE.holding) {
+      return BINANCE.statement({
+        tag: o.tag ?? CIRCUIT_TAG, wallet: o.wallet ?? userAddress, timestamp: o.timestamp ?? attestedAt,
+        digest: o.digest ?? req.digest, scope: o.scope ?? scope,
+      }, o);
+    }
     const t = Buffer.alloc(8);
     t.writeBigUInt64BE(BigInt(o.timestamp ?? attestedAt));
     const cd = Buffer.concat([
@@ -210,6 +231,18 @@ coinbase_signer_merkle_proof = [
 ${tx.coinbase_signer_merkle_proof.map(row => arr(row)).join(',\n')}
 ]
 coinbase_signer_leaf_index = ${tx.coinbase_signer_leaf_index}
+merkle_proof_depth = ${tx.merkle_proof_depth}`,
+    },
+    mint: {
+      pub: tx => `signer_list_merkle_root = ${arr(tx.signer_list_merkle_root)}\n`,
+      priv: tx => `raw_transaction = ${arr(tx.raw_transaction)}
+tx_length = ${tx.tx_length}
+issuer_pubkey_x = ${arr(tx.issuer_pubkey_x)}
+issuer_pubkey_y = ${arr(tx.issuer_pubkey_y)}
+issuer_merkle_proof = [
+${tx.issuer_merkle_proof.map(row => arr(row)).join(',\n')}
+]
+issuer_leaf_index = ${tx.issuer_leaf_index}
 merkle_proof_depth = ${tx.merkle_proof_depth}`,
     },
     self: {
@@ -289,7 +322,7 @@ rsa_root_redc = ${decArr(rsa.redc)}
 play_integrity_key = ${arr(playKey)}`;
     }
     return `# Generated by scripts/coinbase-attestation-v2-android/generate-prover-toml.js
-# Issuance part: ${o.txLabel ?? `real (from ${path.basename(path.dirname(COINBASE_TOML))}/Prover.toml)`}.
+# Issuance part: ${o.txLabel ?? issuanceLabel}.
 # Circuit: ${CIRCUIT_ID} (${PROFILE.label}).
 # Statement: SYNTHETIC Android key attestation device (or a real Google chain for real_*).
 # Case: ${o.label ?? 'accepted'}
@@ -355,7 +388,6 @@ ${oprf.privateToml(oprfValues)}
   const otherWallet = ethers.getBytes(ethers.Wallet.createRandom().address);
   const cases = {
     strongbox: { dev: { level: 2 } },
-    client_revoked: { clientData: clientData(ACT, { revoked: 1 }) },
     client_wallet_mismatch: { clientData: clientData(ACT, { wallet: otherWallet }) },
     client_other_request: { clientData: clientData(ACT, { digest: requests.noAction.digest }) },
     client_other_scope: { clientData: clientData(ACT, { scope: oprf.fieldBytes(oprf.fieldOfString('another-scope')) }) },
@@ -387,6 +419,34 @@ ${oprf.privateToml(oprfValues)}
       verdict_unrecognized: { verdict: { recognition: 'UNRECOGNIZED_VERSION' } },
       verdict_for_other_statement: { verdictNonce: crypto.randomBytes(32) },
       verdict_signed_by_other_key: { verdictKey: A.ecKey('prime256v1') },
+    });
+  }
+  if (!PROFILE.holding) cases.client_revoked = { clientData: clientData(ACT, { revoked: 1 }) };
+  if (PROFILE.holding) {
+    // binance_attestation: the holding statement's own fields, an EAS circuit's
+    // statement signed by the same key, and the mint transaction.
+    const eas = (id, schema, attester) => Buffer.concat([
+      MAGIC, Buffer.from(tagOf(id)), userAddress, GIWA_V2.u64be(attestedAt), Buffer.from(schema), Buffer.from(attester),
+      easUid, Buffer.from([0]), Buffer.from(ACT.digest), Buffer.from(scope),
+    ]);
+    const replayed = s => ({ clientData: s.subarray(0, PROFILE.clientDataLen), signed: s });
+    const giwa = PROFILES.giwa_attestation;
+    Object.assign(cases, {
+      token_id_zero: { clientData: clientData(ACT, { tokenId: 0 }) },
+      token_id_max: { clientData: clientData(ACT, { tokenId: (1n << 256n) - 1n }) },
+      client_balance_zero: { clientData: clientData(ACT, { balance: 0 }) },
+      client_balance_two: { clientData: clientData(ACT, { balance: 2 }) },
+      client_balance_ff: { clientData: clientData(ACT, { balance: 0xff }) },
+      client_other_token: { clientData: clientData(ACT, { token: '0x984E6a7b9cb73cB7884c9ca9b1Ee625546F9D0E3' }) }, // BABT on BSC testnet
+      client_other_chain: { clientData: clientData(ACT, { chainId: 97 }) },
+      client_coinbase_tag: { clientData: clientData(ACT, { tag: tagOf('coinbase_attestation') }) },
+      stale_timestamp_resigned: { clientData: clientData(ACT, { timestamp: attestedAt - 3600 }) },
+      coinbase_statement_replay: replayed(eas('coinbase_attestation', KYC_SCHEMA, COINBASE_ATTESTER)),
+      giwa_statement_replay: replayed(Buffer.concat([eas('giwa_attestation', giwa.schema, giwa.attester), Buffer.alloc(8)])),
+      oidc_statement_magic_swapped: {
+        clientData: Buffer.concat([BINANCE.MAGIC, oidcStatement.subarray(16, PROFILE.clientDataLen)]), signed: oidcStatement,
+      },
+      ...mints.cases,
     });
   }
   if (PROFILE.country) {

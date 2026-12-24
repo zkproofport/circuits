@@ -1,17 +1,24 @@
 #!/bin/bash
-# Prove that each refusal in binance-attestation's acceptance run is caused by
-# the check it names.
+# Prove that each refusal in a binance_attestation package's acceptance run is
+# caused by the check it names.
 #
-#   scripts/binance/mutation-check.sh [fixture-regex]
+#   scripts/binance/mutation-check.sh <package-dir> [fixture-regex]
 #
 # The engine is scripts/statement-signer/mutation-check.sh: ONE mutation per
 # case on copies of the circuit and its libraries, and the named refusal
 # fixture must then be ACCEPTED. Needs the acceptance run's fixtures
-# (scripts/build.sh binance-attestation). Do not run two mutation checks at
+# (scripts/build.sh <package-dir>). Do not run two mutation checks at
 # once: the copies have fixed names. The parser's own refusals (chain, type,
 # length) are in coinbase-libs, which the engine does not copy.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PKG="${1:-}"
+case "$PKG" in
+  binance-attestation) SIGNER=ios ;;
+  binance-attestation-android) SIGNER=rkp ;;
+  binance-attestation-android-factory) SIGNER=factory ;;
+  *) echo "usage: $0 <package-dir> [fixture-regex]. Known: binance-attestation[-android[-factory]]." >&2; exit 1 ;;
+esac
 CASES=$(mktemp)
 trap 'rm -f "$CASES"' EXIT
 cat > "$CASES" <<'CASES'
@@ -38,7 +45,19 @@ delete~BABT was minted to another wallet~tx_other_wallet
 delete~Signer not in valid list~tx_unlisted_signer
 delete~Signer not in valid list~wrong_signer_root
 delete~Invalid user signature on the signed message~signature_from_other_message
-# Who signed it (statement-signer/src/lib.nr)
+CASES
+case "$SIGNER" in
+  ios)
+    cat >> "$CASES" <<'CASES'
+# Who signed it (statement-signer/src/lib.nr, the iPhone/server signer)
 replace~        std::ecdsa_secp256r1::verify_signature(key_x, key_y, statement_sig, digest),~        true | std::ecdsa_secp256r1::verify_signature(key_x, key_y, statement_sig, digest),~server_other_key
 CASES
-"$SCRIPT_DIR/../statement-signer/mutation-check.sh" binance-attestation "$CASES" "${1:-}"
+    ;;
+  rkp|factory)
+    cat >> "$CASES" <<'CASES'
+# Who signed it (statement-signer/src/lib.nr, the Android signers)
+replace~    assert(ncl == P, "Key belongs to another app");~    assert(true, "Key belongs to another app");~other_package
+CASES
+    ;;
+esac
+"$SCRIPT_DIR/../statement-signer/mutation-check.sh" "$PKG" "$CASES" "${2:-}"

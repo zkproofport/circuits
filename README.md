@@ -21,7 +21,7 @@ This repository contains executable circuit code, shared Noir libraries, generat
 
 [`giwa-attestation-v2`](giwa-attestation-v2) and [`dojang-playground-v2`](dojang-playground-v2) are the next versions of `giwa-attestation` and `dojang-playground` (same circuit ids, the v1 public inputs in the same order, then `attested_at`): the issuing transaction is checked as before, and a signed status statement says the attestation was neither revoked nor past its `expirationTime` when it was read from GIWA Sepolia's EAS. The statement is the Coinbase v2 layout plus the 8-byte expiry, checked in [`giwa-v2-libs`](giwa-v2-libs) (`src/statement.nr`); it is signed by Apple App Attest or the AI server, or, in the `-android` and `-android-factory` packages, by an Android key as below. The iPhone/server packages are 2^20, the Android ones 2^21. Fixtures and the acceptance run: `scripts/giwa-v2/`.
 
-[`binance-attestation`](binance-attestation) (in testing) proves Binance identity verification from the Binance Account Bound Token on BNB Smart Chain: an operator key in a public Merkle list sent `attest(wallet)` to the token contract, and a signed 201-byte statement says the wallet held one token when the contract was read. Same public inputs as `giwa-attestation-v2`, signed by Apple App Attest or the AI server, 2^20. The checks are in [`binance-libs`](binance-libs); fixtures and the acceptance run: `scripts/binance/`.
+[`binance-attestation`](binance-attestation) (in testing) proves Binance identity verification from the Binance Account Bound Token on BNB Smart Chain: an operator key in a public Merkle list sent `attest(wallet)` to the token contract, and a signed 201-byte statement says the wallet held one token when the contract was read. Same public inputs as `giwa-attestation-v2`, signed by Apple App Attest or the AI server (2^20), or, in [`binance-attestation-android`](binance-attestation-android) and [`binance-attestation-android-factory`](binance-attestation-android-factory), by an Android key as below (2^21). The checks are in [`binance-libs`](binance-libs); fixtures and the acceptance run: `scripts/binance/`.
 
 ### Android signer packages
 
@@ -64,7 +64,7 @@ Proves that the signing wallet holds a Human Passport scoreV2 attestation whose 
 Every wallet credential circuit -- `coinbase-attestation`,
 `coinbase-country-attestation`, the six `coinbase-*-attestation-v2*`
 packages, `giwa-attestation`, `dojang-playground`, their six `-v2*` packages,
-`human-passport-score` and `binance-attestation`
+`human-passport-score` and the three `binance-attestation*` packages
 -- publishes the nullifier of [`oprf-nullifier-libs`](oprf-nullifier-libs)
 (TACEO's construction):
 

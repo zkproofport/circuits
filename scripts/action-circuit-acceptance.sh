@@ -1,7 +1,7 @@
 #!/bin/bash
 # Acceptance run for a circuit that signs an EIP-712 action OR a signal hash.
 #
-# `giwa_attestation`, `dojang_playground` (v1 and every v2 package), `coinbase_attestation_v2` and `coinbase_country_attestation_v2` (every package of each) and `binance_attestation` work this way. The run takes the circuit directory rather
+# `giwa_attestation`, `dojang_playground` (v1 and every v2 package), `coinbase_attestation_v2` and `coinbase_country_attestation_v2` (every package of each) and `binance_attestation` (every package) work this way. The run takes the circuit directory rather
 # than assuming GIWA, so the next circuit with the same branch reuses it instead
 # of growing a second copy -- two copies of an acceptance run is how two
 # circuits come to be checked to different standards.
@@ -136,11 +136,11 @@ case "$CIRCUIT_REL" in
         OPRF_ID=dojang_playground
         OPRF_SWAP_REFUSAL="statement does not bind this scope"
         ;;
-    binance-attestation-synthetic-anchors)
+    binance-attestation-synthetic-anchors|binance-attestation-android-synthetic-anchors|binance-attestation-android-factory-synthetic-anchors)
         # binance_attestation: wallet, operators and mint transactions are
         # synthetic too (scripts/binance/profile.js), so nothing but the
         # repository is needed to rebuild them.
-        REGEN="$SCRIPT_DIR/binance/make-fixtures.sh"
+        REGEN="$SCRIPT_DIR/binance/make-fixtures.sh ${CIRCUIT_REL%-synthetic-anchors}"
         REGEN_NEEDS="$SCRIPT_DIR/binance/profile.js"
         OPRF_ID=binance_attestation
         OPRF_SWAP_REFUSAL="statement does not bind this scope"
@@ -163,7 +163,7 @@ if [ ! -f Prover.toml ] || [ ! -f Prover.no-action.toml ] \
    || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
    || { [ "$CIRCUIT_REL" = coinbase-attestation-v2-android-factory-synthetic-anchors ] && [ ! -f "$VECTORS/client_revoked.toml" ]; } \
    || { case "$CIRCUIT_REL" in giwa-attestation-v2*|dojang-playground-v2*) [ ! -f "$VECTORS/expired_at_attested_at.toml" ] ;; *) false ;; esac; } \
-   || { [ "$CIRCUIT_REL" = binance-attestation-synthetic-anchors ] && [ ! -f "$VECTORS/client_balance_zero.toml" ]; }; then
+   || { case "$CIRCUIT_REL" in binance-attestation*) [ ! -f "$VECTORS/client_balance_zero.toml" ] ;; *) false ;; esac; }; then
   if [ -f "$REGEN_NEEDS" ]; then
     echo "  fixtures missing -- regenerating"
     $REGEN > "$VECTORS/regenerate.log" 2>&1 || {
@@ -318,6 +318,54 @@ app_server_signer_cases() {
     refuse "assertion_high_s"                "test-vectors/assertion_high_s"                "Statement signature is invalid"
 }
 
+# Who signed the statement: the Android Remote Key Provisioning signer,
+# the same for every circuit that takes it.
+android_rkp_signer_cases() {
+    echo ""
+    echo "Accepted (StrongBox; Prover.toml and Prover.no-action.toml are TEE):"
+    accept "strongbox" "test-vectors/strongbox"
+    echo ""
+    echo "Refused (who signed the statement):"
+    refuse "stmt_signed_by_other_key"    "test-vectors/stmt_signed_by_other_key"    "Statement signature is invalid"
+    refuse "stmt_high_s"                 "test-vectors/stmt_high_s"                 "Statement signature is invalid"
+    refuse "other_package"               "test-vectors/other_package"               "Key belongs to another app"
+    refuse "debug_signing_certificate"   "test-vectors/debug_signing_certificate"   "App is signed with another certificate"
+    refuse "bootloader_unlocked"         "test-vectors/bootloader_unlocked"         "Device bootloader is unlocked"
+    refuse "boot_unverified"             "test-vectors/boot_unverified"             "Device boot state is not Verified"
+    refuse "software_key"                "test-vectors/software_key"                "Key is not in secure hardware"
+    refuse "imported_key"                "test-vectors/imported_key"                "Key was not generated in secure hardware"
+    refuse "att_expired_at_attested_at"  "test-vectors/att_expired_at_attested_at"  "Certificate has expired at now"
+    refuse "other_root"                  "test-vectors/other_root"                  "Droid CA2 is not signed by the pinned Google root"
+    refuse "leaf_signed_by_other_key"    "test-vectors/leaf_signed_by_other_key"    "Leaf certificate is not signed by the attestation key"
+    refuse "ca2_sig_high_s"              "test-vectors/ca2_sig_high_s"              "Signature s value is not in canonical form"
+}
+
+# Who signed the statement: the Android factory-key signer with the Play Integrity verdict,
+# the same for every circuit that takes it.
+android_factory_signer_cases() {
+    echo ""
+    echo "Accepted (StrongBox key; Prover.toml and Prover.no-action.toml are TEE):"
+    accept "strongbox" "test-vectors/strongbox"
+    echo ""
+    echo "Refused (who signed the statement):"
+    refuse "stmt_signed_by_other_key"    "test-vectors/stmt_signed_by_other_key"    "Statement signature is invalid"
+    refuse "stmt_high_s"                 "test-vectors/stmt_high_s"                 "Statement signature is invalid"
+    refuse "other_package"               "test-vectors/other_package"               "Key belongs to another app"
+    refuse "debug_signing_certificate"   "test-vectors/debug_signing_certificate"   "App is signed with another certificate"
+    refuse "bootloader_unlocked"         "test-vectors/bootloader_unlocked"         "Device bootloader is unlocked"
+    refuse "boot_unverified"             "test-vectors/boot_unverified"             "Device boot state is not Verified"
+    refuse "software_key"                "test-vectors/software_key"                "Key is not in secure hardware"
+    refuse "imported_key"                "test-vectors/imported_key"                "Key was not generated in secure hardware"
+    refuse "leaf_signed_by_other_key"    "test-vectors/leaf_signed_by_other_key"    "Leaf certificate is not signed by the batch key"
+    refuse "batch_signed_by_other_key"   "test-vectors/batch_signed_by_other_key"   "Batch certificate is not signed by the intermediate"
+    refuse "other_rsa_root_inputs"       "test-vectors/other_rsa_root_inputs"       "RSA root is not Google's"
+    refuse "other_play_key_input"        "test-vectors/other_play_key_input"        "Play Integrity key is not our app's"
+    refuse "verdict_basic_only"          "test-vectors/verdict_basic_only"          "Device does not meet Play device integrity"
+    refuse "verdict_unrecognized"        "test-vectors/verdict_unrecognized"        "App is not recognized by Google Play"
+    refuse "verdict_for_other_statement" "test-vectors/verdict_for_other_statement" "Integrity verdict nonce is not this statement's"
+    refuse "verdict_signed_by_other_key" "test-vectors/verdict_signed_by_other_key" "Integrity verdict is not signed by Google Play"
+}
+
 # binance_attestation: the mint transaction (binance-libs/src/babt.nr).
 binance_tx_cases() {
     echo ""
@@ -350,6 +398,7 @@ binance_tx_cases() {
 }
 
 # binance_attestation: the holding statement (binance-libs/src/statement.nr).
+# `full` in the iPhone/server package adds the server-signed case.
 binance_statement_cases() {
     echo ""
     echo "Accepted (the token id is carried, not checked):"
@@ -360,7 +409,9 @@ binance_statement_cases() {
     refuse "client_balance_zero" "test-vectors/client_balance_zero" "statement does not say the wallet holds the token"
     refuse "client_balance_two" "test-vectors/client_balance_two" "statement does not say the wallet holds the token"
     refuse "client_balance_ff" "test-vectors/client_balance_ff" "statement does not say the wallet holds the token"
-    refuse "server_balance_zero" "test-vectors/server_balance_zero" "statement does not say the wallet holds the token"
+    if [ "$1" = full ]; then
+      refuse "server_balance_zero" "test-vectors/server_balance_zero" "statement does not say the wallet holds the token"
+    fi
     refuse "client_wallet_mismatch" "test-vectors/client_wallet_mismatch" "statement wallet is not the proven wallet"
     refuse "client_other_token" "test-vectors/client_other_token" "statement names another token contract"
     refuse "client_other_chain" "test-vectors/client_other_chain" "statement was read on another chain"
@@ -568,8 +619,20 @@ case "$CIRCUIT_REL" in
   binance-attestation-synthetic-anchors)
     binance_tx_cases
     app_server_signer_cases
-    binance_statement_cases
+    binance_statement_cases full
     EXTRA_PROOFS="server_action no_action"
+    ;;
+  binance-attestation-android-synthetic-anchors)
+    binance_tx_cases
+    android_rkp_signer_cases
+    binance_statement_cases signer
+    EXTRA_PROOFS="no_action"
+    ;;
+  binance-attestation-android-factory-synthetic-anchors)
+    binance_tx_cases
+    android_factory_signer_cases
+    binance_statement_cases signer
+    EXTRA_PROOFS="no_action"
     ;;
   giwa-attestation-v2-synthetic-anchors|dojang-playground-v2-synthetic-anchors)
     giwa_v2_tx_cases full
@@ -579,49 +642,13 @@ case "$CIRCUIT_REL" in
     ;;
   giwa-attestation-v2-android-synthetic-anchors|dojang-playground-v2-android-synthetic-anchors)
     giwa_v2_tx_cases signer
-    echo ""
-    echo "Accepted (StrongBox; Prover.toml and Prover.no-action.toml are TEE):"
-    accept "strongbox" "test-vectors/strongbox"
-    echo ""
-    echo "Refused (who signed the statement):"
-    refuse "stmt_signed_by_other_key"    "test-vectors/stmt_signed_by_other_key"    "Statement signature is invalid"
-    refuse "stmt_high_s"                 "test-vectors/stmt_high_s"                 "Statement signature is invalid"
-    refuse "other_package"               "test-vectors/other_package"               "Key belongs to another app"
-    refuse "debug_signing_certificate"   "test-vectors/debug_signing_certificate"   "App is signed with another certificate"
-    refuse "bootloader_unlocked"         "test-vectors/bootloader_unlocked"         "Device bootloader is unlocked"
-    refuse "boot_unverified"             "test-vectors/boot_unverified"             "Device boot state is not Verified"
-    refuse "software_key"                "test-vectors/software_key"                "Key is not in secure hardware"
-    refuse "imported_key"                "test-vectors/imported_key"                "Key was not generated in secure hardware"
-    refuse "att_expired_at_attested_at"  "test-vectors/att_expired_at_attested_at"  "Certificate has expired at now"
-    refuse "other_root"                  "test-vectors/other_root"                  "Droid CA2 is not signed by the pinned Google root"
-    refuse "leaf_signed_by_other_key"    "test-vectors/leaf_signed_by_other_key"    "Leaf certificate is not signed by the attestation key"
-    refuse "ca2_sig_high_s"              "test-vectors/ca2_sig_high_s"              "Signature s value is not in canonical form"
+    android_rkp_signer_cases
     giwa_v2_statement_cases signer
     EXTRA_PROOFS="no_action"
     ;;
   giwa-attestation-v2-android-factory-synthetic-anchors|dojang-playground-v2-android-factory-synthetic-anchors)
     giwa_v2_tx_cases signer
-    echo ""
-    echo "Accepted (StrongBox key; Prover.toml and Prover.no-action.toml are TEE):"
-    accept "strongbox" "test-vectors/strongbox"
-    echo ""
-    echo "Refused (who signed the statement):"
-    refuse "stmt_signed_by_other_key"    "test-vectors/stmt_signed_by_other_key"    "Statement signature is invalid"
-    refuse "stmt_high_s"                 "test-vectors/stmt_high_s"                 "Statement signature is invalid"
-    refuse "other_package"               "test-vectors/other_package"               "Key belongs to another app"
-    refuse "debug_signing_certificate"   "test-vectors/debug_signing_certificate"   "App is signed with another certificate"
-    refuse "bootloader_unlocked"         "test-vectors/bootloader_unlocked"         "Device bootloader is unlocked"
-    refuse "boot_unverified"             "test-vectors/boot_unverified"             "Device boot state is not Verified"
-    refuse "software_key"                "test-vectors/software_key"                "Key is not in secure hardware"
-    refuse "imported_key"                "test-vectors/imported_key"                "Key was not generated in secure hardware"
-    refuse "leaf_signed_by_other_key"    "test-vectors/leaf_signed_by_other_key"    "Leaf certificate is not signed by the batch key"
-    refuse "batch_signed_by_other_key"   "test-vectors/batch_signed_by_other_key"   "Batch certificate is not signed by the intermediate"
-    refuse "other_rsa_root_inputs"       "test-vectors/other_rsa_root_inputs"       "RSA root is not Google's"
-    refuse "other_play_key_input"        "test-vectors/other_play_key_input"        "Play Integrity key is not our app's"
-    refuse "verdict_basic_only"          "test-vectors/verdict_basic_only"          "Device does not meet Play device integrity"
-    refuse "verdict_unrecognized"        "test-vectors/verdict_unrecognized"        "App is not recognized by Google Play"
-    refuse "verdict_for_other_statement" "test-vectors/verdict_for_other_statement" "Integrity verdict nonce is not this statement's"
-    refuse "verdict_signed_by_other_key" "test-vectors/verdict_signed_by_other_key" "Integrity verdict is not signed by Google Play"
+    android_factory_signer_cases
     giwa_v2_statement_cases signer
     EXTRA_PROOFS="no_action"
     ;;

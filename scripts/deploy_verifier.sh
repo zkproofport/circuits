@@ -33,6 +33,8 @@ usage() {
     echo "  giwa-attestation-v2[-android[-factory]]   Deploy GiwaAttestationV2* (GIWA KYC with the device status statement; giwa-sepolia only)"
     echo "  dojang-playground-v2[-android[-factory]]  Deploy DojangPlaygroundV2* (Dojang Playground with the device status statement; giwa-sepolia only)"
     echo "  binance-attestation            Deploy BinanceAttestation (Binance KYC token holding; bsc-testnet only)"
+    echo "  binance-attestation-android    Deploy BinanceAttestationAndroid (bsc-testnet only)"
+    echo "  binance-attestation-android-factory  Deploy BinanceAttestationAndroidFactory (bsc-testnet only)"
     echo ""
     echo "Networks: base-sepolia, sepolia, giwa-sepolia, bsc-testnet, base, mainnet, anvil"
     echo ""
@@ -472,9 +474,9 @@ case $COMMAND in
         SOL_FILE="$COMMAND/target/$DISPLAY_NAME.sol"
         SCRIPT_FILE="script/Deploy$DISPLAY_NAME.s.sol"
         ;;
-    binance-attestation)
+    binance-attestation|binance-attestation-android|binance-attestation-android-factory)
         # Binance KYC: holding the account bound token on BNB Smart Chain,
-        # stated by an App Attest key. The issuing operator is chosen by a
+        # stated by an App Attest key or an Android phone's key. The issuing operator is chosen by a
         # public Merkle root that core compares. Test network only: a mainnet
         # deployment is a release decision and gets its own row then.
         case $NETWORK in
@@ -484,9 +486,14 @@ case $COMMAND in
                 exit 1
                 ;;
         esac
-        SOL_FILE="binance-attestation/target/BinanceAttestation.sol"
-        SCRIPT_FILE="script/DeployBinanceAttestation.s.sol"
-        DISPLAY_NAME="BinanceAttestation"
+        case $COMMAND in
+            binance-attestation) DISPLAY_NAME="BinanceAttestation" ;;
+            binance-attestation-android) DISPLAY_NAME="BinanceAttestationAndroid" ;;
+            binance-attestation-android-factory) DISPLAY_NAME="BinanceAttestationAndroidFactory" ;;
+            *) echo -e "${RED}Error: no Binance package named '$COMMAND'${NC}"; exit 1 ;;
+        esac
+        SOL_FILE="$COMMAND/target/$DISPLAY_NAME.sol"
+        SCRIPT_FILE="script/Deploy$DISPLAY_NAME.s.sol"
         ;;
     giwa-attestation)
         SOL_FILE="giwa-attestation/target/GiwaAttestation.sol"
