@@ -1,0 +1,9 @@
+{
+  "address": "0xd51e1532e64b05c8ec73b8063fd7761c5bbd1c42",
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "contract": "ZKTranscriptLib",
+  "codeHash": "0x8a95d4156510e08db99e2410003fb6f3fb8c3411507d8513f34c912c26c6a53e",
+  "codeHashOf": "keccak256 of the runtime code with its own address zeroed and the CBOR metadata removed (scripts/lib/verifier-libraries.sh)",
+  "deployedFrom": "coinbase-attestation/target/CoinbaseAttestation.sol"
+}
