@@ -1,0 +1,17 @@
+{
+  "address": "0xe67d6164cb401f0755c288d79ee8408955557542",
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "contract": "HonkVerifier",
+  "libraries": {
+    "RelationsLib": {
+      "address": "0x841815bee92bd3736fc8f484274182ed51394b22",
+      "codeHash": "0x91e4ccccff025d5ee202982e4a4fea35e96d2818acdb48f1e59dbff288e3b45c"
+    },
+    "ZKTranscriptLib": {
+      "address": "0xd51e1532e64b05c8ec73b8063fd7761c5bbd1c42",
+      "codeHash": "0x8a95d4156510e08db99e2410003fb6f3fb8c3411507d8513f34c912c26c6a53e"
+    }
+  },
+  "deployedFrom": "binance-attestation-android/target/BinanceAttestationAndroid.sol"
+}
