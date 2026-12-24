@@ -104,6 +104,7 @@ if [ -z "$PRIVATE_KEY" ]; then
     exit 1
 fi
 
+FEE_ARGS=()
 case $NETWORK in
     base-sepolia)
         RPC_URL="$BASE_SEPOLIA_RPC_URL"
@@ -151,6 +152,10 @@ case $NETWORK in
         EXPLORER="https://testnet.bscscan.com"
         VERIFY_API_KEY="$ETHERSCAN_API_KEY"
         VERIFY_URL="https://api.etherscan.io/v2/api?chainid=97"
+        # The node refuses a tip under 0.1 gwei. An EIP-1559 tip is taken from
+        # recent blocks, and after empty ones that is 1 wei (refused 2026-12-25);
+        # a legacy transaction pays the price the node itself quotes.
+        FEE_ARGS=(--legacy)
         ;;
     giwa-sepolia)
         RPC_URL="$GIWA_SEPOLIA_RPC_URL"
@@ -255,6 +260,7 @@ deploy_library() {
         --broadcast \
         --skip-simulation \
         --gas-estimate-multiplier "${GAS_ESTIMATE_MULTIPLIER:-130}" \
+        ${FEE_ARGS[@]+"${FEE_ARGS[@]}"} \
         $VERIFY_FLAGS >&2 || status=$?
     if [ -f "$broadcast" ] && [ "$broadcast" -nt "$marker" ]; then
         addr=$(python3 -c '
@@ -608,6 +614,7 @@ for forge_attempt in 1 2 3; do
         "${LINK_FLAGS[@]}" \
         --skip-simulation \
         --gas-estimate-multiplier "${GAS_ESTIMATE_MULTIPLIER:-130}" \
+        ${FEE_ARGS[@]+"${FEE_ARGS[@]}"} \
         $VERIFY_FLAGS || FORGE_STATUS=$?
     if [ "$FORGE_STATUS" -eq 0 ]; then break; fi
     if [ -f "$BROADCAST_FILE" ] && [ "$BROADCAST_FILE" -nt "$RUN_MARKER" ]; then break; fi
